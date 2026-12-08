@@ -1,4 +1,4 @@
-// HILFU FC v8.15 - 공개 열람, 수동 복사 시 백업 생략, 공식 일반 수정 백업 및 경기 이력 유지
+// HILFU FC v8.17 - 지난 경기 삭제(감독 전용) · v8.15 공개 열람, 수동 복사 시 백업 생략, 공식 일반 수정 백업 및 경기 이력 유지
 // Firebase 프로젝트의 공개 web config는 firebase-config.js에 있습니다.
 const $ = id => document.getElementById(id);
 const d = $('syncDialog');
@@ -613,6 +613,25 @@ async function restoreOfficialState(docPath,description){
     setTeamStatus('공식 팀 보드 복원 완료 · 팀원에게 실시간 반영됨');
   }catch(error){setTeamStatus('공식 보드 복원 실패: '+error.message);}
 }
+// v8.17: 지난 경기 삭제 · 감독(공식 보드 소유자)만 가능. 서버 규칙에서도 소유자만 허용합니다.
+const isTeamOwner=()=>Boolean(teamUser)&&teamRole==='owner'&&teamKnown?.ownerUid===teamUser.uid;
+async function deleteArchivedMatch(docId,label,row){
+  if(!isTeamOwner()){setTeamStatus('지난 경기 삭제는 감독만 할 수 있습니다.');return;}
+  if(historyView?.id===docId){setTeamStatus('지금 열람 중인 경기입니다. 현재 경기로 돌아간 뒤 삭제하세요.');return;}
+  if(!confirm('지난 경기 "'+label+'"를 삭제할까요?\n\n삭제한 경기는 되살릴 수 없습니다. 현재 공식 보드와 자동 백업에는 영향이 없습니다.'))return;
+  if(!confirm('최종 확인: "'+label+'" 경기 기록을 영구 삭제합니다.'))return;
+  try{
+    setTeamStatus('지난 경기 삭제 중…');
+    await firestoreFns.deleteDoc(firestoreFns.doc(db,'hilfuMatchArchive',docId));
+    row?.remove();
+    const list=$('matchHistoryList');
+    if(list&&!list.querySelector('.match-history-entry'))list.replaceChildren(textNode('p','보관된 이전 경기가 없습니다.'));
+    setTeamStatus('지난 경기 "'+label+'" 삭제 완료');
+  }catch(error){
+    const denied=/permission|insufficient/i.test(String(error?.code||error?.message));
+    setTeamStatus('지난 경기 삭제 실패: '+(denied?'서버 권한 없음 · Firestore 규칙(v8.17) 게시 여부를 확인하세요.':error.message));
+  }
+}
 async function loadMatchHistory(){
   const list=$('matchHistoryList'),backupPanel=$('matchBackupPanel'),backupList=$('matchBackupList');
   list.replaceChildren(textNode('p','경기 이력을 읽어오는 중…'));
@@ -631,6 +650,10 @@ async function loadMatchHistory(){
       const actions=document.createElement('div');actions.className='sync-actions';
       actions.append(actionButton('경기 보기',()=>viewArchivedMatch(docSnap.id)));
       if(canEditTeam())actions.append(actionButton('이 경기로 복원',()=>restoreOfficialState(['hilfuMatchArchive',docSnap.id],safeTitle(v.title))));
+      if(isTeamOwner()){
+        const del=actionButton('🗑 삭제',()=>deleteArchivedMatch(docSnap.id,(date?date+' · ':'')+safeTitle(v.title),row));
+        del.classList.add('danger');actions.append(del);
+      }
       row.append(actions);list.append(row);
     }
   }catch(error){list.replaceChildren(textNode('p','지난 경기 목록 불러오기 실패: '+error.message+' · Firestore 규칙 게시 여부를 확인하세요.'));}

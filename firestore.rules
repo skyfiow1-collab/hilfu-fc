@@ -12,6 +12,13 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.uid == 'PASTE_OWNER_UID_HERE';
     }
+    // v8.17: 공식 팀 보드 문서에 저장된 소유자(감독) UID와 비교합니다.
+    // ownerUid는 생성 후 변경이 금지되어 있으므로 감독 본인만 통과합니다.
+    function isTeamOwner() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/hilfuTeams/official)
+        && get(/databases/$(database)/documents/hilfuTeams/official).data.ownerUid == request.auth.uid;
+    }
     function verifiedEmail() {
       return request.auth != null
         && request.auth.token.email_verified == true
@@ -73,7 +80,7 @@ service cloud.firestore {
       allow delete: if false;
     }
     // v8.4 경기 이력: 공식 보드에서 보관된 경기 전체를 로그인 없이 열람.
-    // 새 기록 생성은 감독 또는 승인된 코치만 가능하며 수정/삭제는 금지합니다.
+    // 새 기록 생성은 감독 또는 승인된 코치만 가능합니다. 수정은 금지, 삭제는 감독만(v8.17).
     match /hilfuMatchArchive/{matchId} {
       allow get, list: if true;
       allow create: if (isOwner() || isInvitedEditor())
@@ -86,7 +93,8 @@ service cloud.firestore {
         && request.resource.data.sourceRevision is int
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isTeamOwner();
     }
 
     // v8.4 공식 수정 전 백업: 최근 10개 슬롯을 순환 저장, 복원은 승인 편집자만.

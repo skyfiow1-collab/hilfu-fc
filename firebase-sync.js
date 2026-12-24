@@ -1,4 +1,4 @@
-// HILFU FC v8.17 - 지난 경기 삭제(감독 전용) · v8.15 공개 열람, 수동 복사 시 백업 생략, 공식 일반 수정 백업 및 경기 이력 유지
+// HILFU FC v8.18 - 분기 드래프트 개인 저장·공식 명단 반영 · v8.17 지난 경기 삭제(감독 전용) · v8.15 공개 열람, 수동 복사 시 백업 생략, 공식 일반 수정 백업 및 경기 이력 유지
 // Firebase 프로젝트의 공개 web config는 firebase-config.js에 있습니다.
 const $ = id => document.getElementById(id);
 const d = $('syncDialog');
@@ -15,6 +15,10 @@ let auth=null,db=null,currentUser=null,docRef=null,personalPaused=false;
 let active=false,firstSnapshot=true,knownCloud=null,knownSignature=null,lastServerSignature=null;
 let localDirty=false,writeRunning=false,pendingTimer=null,unsub=null;
 let firestoreFns=null, authFns=null;
+// v8.18: 개인 문서에는 state와 draft(드래프트)가 함께 있습니다. state를 저장할 때 draft를 지우지 않도록 필드를 지정합니다.
+const PERSONAL_FIELDS={mergeFields:['state','version','updatedAt']};
+const canonical=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:1)):x);
+let lastRemoteState=null;
 function setStatus(message,kind=''){
   statusLine.textContent=message;
   badge.textContent=kind==='online'?'연결됨':kind==='warn'?'확인 필요':'미연결';
@@ -51,7 +55,7 @@ function clearCloudTimer(){if(pendingTimer){clearTimeout(pendingTimer);pendingTi
 function resetSession(){
   clearCloudTimer();if(unsub){unsub();unsub=null;}
   active=false;firstSnapshot=true;knownCloud=null;knownSignature=null;lastServerSignature=null;
-  localDirty=false;writeRunning=false;docRef=null;
+  localDirty=false;writeRunning=false;docRef=null;lastRemoteState=null;
   setVisible(choosePanel,false);
 }
 async function flush(){
@@ -60,7 +64,7 @@ async function flush(){
   const data=getLocal(),signature=fingerprint(data);
   try {
     setStatus('변경사항 클라우드 저장 중…','warn');
-    await firestoreFns.setDoc(docRef,{state:data,updatedAt:firestoreFns.serverTimestamp(),version:7});
+    await firestoreFns.setDoc(docRef,{state:data,updatedAt:firestoreFns.serverTimestamp(),version:7},PERSONAL_FIELDS);
     // 저장하는 동안 추가 편집이 일어났다면 다시 저장합니다.
     lastServerSignature=signature;
     if(currentUser)localStorage.setItem(syncedKey(currentUser.uid),signature);
@@ -82,10 +86,14 @@ window.HILFU_CLOUD={
 function processSnapshot(snapshot){
   if(!currentUser||personalPaused)return;
   if(snapshot.metadata.hasPendingWrites)return;
-  const remote=snapshot.exists()?snapshot.data()?.state:null;
+  const remote=snapshot.exists()?snapshot.data()?.state??null:null;
   if(remote&&(!Array.isArray(remote.players)||!Array.isArray(remote.lineups))){
     setStatus('클라우드 데이터 구조가 올바르지 않습니다. 데이터 백업을 확인하세요.','warn');return;
   }
+  // 드래프트만 저장된 알림이면 보드 내용은 그대로이므로 충돌 검사를 하지 않습니다.
+  const remoteState=remote?canonical(remote):null;
+  if(active&&remote&&remoteState===lastRemoteState)return;
+  lastRemoteState=remoteState;
   knownCloud=remote;knownSignature=remote?fingerprint(remote):null;
   const localSignature=fingerprint(getLocal());
   if(!active){
@@ -141,6 +149,7 @@ async function configure(){
       setVisible(signedInPanel,Boolean(user));setVisible(signedOutPanel,!user);
       if(user){guard();$('cloudAccount').textContent=(user.email||user.displayName||'Google 계정')+' · 로그인됨';}
       handleTeamAuth(user,previousUser);
+      startDraftSync(user);
       window.HILFU_APP?.refreshBoardHeader?.();
       const shouldOpen=firstAuthState||wasTeamMode;
       firstAuthState=false;
@@ -162,6 +171,37 @@ function startPersonalSync(){
   docRef=firestoreFns.doc(db,'hilfuStates',currentUser.uid);
   unsub=firestoreFns.onSnapshot(docRef,processSnapshot,error=>setStatus('개인 동기화 실패: '+error.message,'warn'));
 }
+// === v8.18 분기 드래프트 ===
+// hilfuStates/{내 UID}의 draft 필드에 저장하므로 기존 규칙대로 본인만 읽고 쓸 수 있습니다.
+let draftUnsub=null,draftTimer=null,draftRunning=false,draftUid=null;
+function startDraftSync(user){
+  if(draftUid===(user?.uid||null))return;
+  if(draftUnsub){draftUnsub();draftUnsub=null;}
+  clearTimeout(draftTimer);draftUid=user?.uid||null;
+  window.HILFU_DRAFT?.setUser(draftUid);
+  if(!draftUid||!window.HILFU_DRAFT)return;
+  draftUnsub=firestoreFns.onSnapshot(firestoreFns.doc(db,'hilfuStates',draftUid),snap=>{
+    if(snap.metadata.hasPendingWrites||snap.metadata.fromCache)return;
+    if(window.HILFU_DRAFT.receive(snap.data()?.draft))scheduleDraft(300);
+  },()=>window.HILFU_DRAFT.setCloudState('error'));
+}
+function scheduleDraft(wait){clearTimeout(draftTimer);draftTimer=setTimeout(flushDraft,wait);}
+async function flushDraft(){
+  if(!draftUid)return;
+  if(draftRunning){scheduleDraft(500);return;}
+  draftRunning=true;const uid=draftUid,ref=firestoreFns.doc(db,'hilfuStates',uid);
+  try{
+    const saved=await firestoreFns.runTransaction(db,async tx=>{
+      const snap=await tx.get(ref),merged=window.HILFU_DRAFT.mergeWith(snap.data()?.draft);
+      if(snap.exists())tx.update(ref,{draft:merged});else tx.set(ref,{draft:merged});
+      return merged;
+    });
+    if(uid===draftUid&&window.HILFU_DRAFT.receive(saved))scheduleDraft(300);
+  }catch(error){
+    if(uid===draftUid){console.warn('드래프트 저장 실패',error);window.HILFU_DRAFT.setCloudState('error');scheduleDraft(5000);}
+  }finally{draftRunning=false;}
+}
+window.HILFU_DRAFT_CLOUD={changed(){if(!draftUid)return;window.HILFU_DRAFT.setCloudState('saving');scheduleDraft(700);}};
 function pausePersonal(){personalPaused=true;resetSession();}
 function resumePersonal(){personalPaused=false;startPersonalSync();}
 $('cloudBtn').onclick=()=>d.showModal();
@@ -460,7 +500,7 @@ async function copyOfficialToPersonal(){
     const personalRef=firestoreFns.doc(db,'hilfuStates',teamUser.uid);
     const copy=JSON.parse(JSON.stringify(latest.data().state));
     // 개인 클라우드 저장에 성공한 뒤 로컬 개인 보드도 동일한 상태로 변경합니다.
-    await firestoreFns.setDoc(personalRef,{state:copy,version:8,updatedAt:firestoreFns.serverTimestamp()});
+    await firestoreFns.setDoc(personalRef,{state:copy,version:8,updatedAt:firestoreFns.serverTimestamp()},PERSONAL_FIELDS);
     const previousPersonal=(()=>{try{return JSON.parse(localStorage.getItem(PERSONAL_KEY)||'{}')||{};}catch{return {};}})();
     localStorage.setItem(PERSONAL_KEY,JSON.stringify({...previousPersonal,...copy}));
     localStorage.setItem(syncedKey(teamUser.uid),fingerprint(copy));
@@ -481,6 +521,50 @@ async function commitOfficialCopyWithoutBackup(ref,expected,state){
     tx.update(ref,{state,revision:expected+1,version:8,updatedAt:firestoreFns.serverTimestamp()});
   });
 }
+async function requireOfficialEditor(raw){
+  if(raw.ownerUid===teamUser.uid)return;
+  let granted=false;
+  try{
+    const acl=await firestoreFns.getDocFromServer(firestoreFns.doc(db,'hilfuTeamAccess',TEAM_ID));
+    granted=Boolean(teamUser.emailVerified)&&Array.isArray(acl.data()?.editorEmails)
+      &&acl.data().editorEmails.includes((teamUser.email||'').toLowerCase());
+  }catch{}
+  if(!granted)throw Error('현재 Google 계정에 공식 보드 편집 권한이 없습니다. 감독 또는 승인된 코치 계정으로 로그인하세요.');
+}
+// v8.18 드래프트 결과를 공식 선수 명단에 반영합니다.
+async function readOfficialForDraft(){
+  if(!db||!firestoreFns)throw Error('Firebase 연결을 기다리는 중입니다. 잠시 뒤 다시 시도하세요.');
+  const snap=await firestoreFns.getDocFromServer(firestoreFns.doc(db,'hilfuTeams',TEAM_ID));
+  if(!snap.exists()||!validTeamData(snap.data()?.state))throw Error('공식 팀 보드가 없습니다.');
+  return snap.data();
+}
+function assertOfficialIdle(){
+  if(!teamUser)throw Error('감독 또는 승인된 코치 계정으로 로그인하세요.');
+  if(historyView)throw Error('현재 경기로 돌아간 뒤 가져오세요.');
+  if(teamActive&&(teamDirty||teamWriting||teamConflict))throw Error('공식 보드에 저장 대기 중인 변경이 있습니다. 저장이 끝난 뒤 다시 시도하세요.');
+}
+async function loadForDraft(){
+  assertOfficialIdle();
+  const raw=await readOfficialForDraft();await requireOfficialEditor(raw);
+  return {state:JSON.parse(JSON.stringify(raw.state)),revision:Number(raw.revision)||0};
+}
+async function commitDraft(revision,next){
+  assertOfficialIdle();
+  const ref=firestoreFns.doc(db,'hilfuTeams',TEAM_ID);
+  // 선수를 명단에서 뺄 수 있는 작업이므로 직전 백업까지 함께 저장될 때만 반영합니다.
+  await firestoreFns.runTransaction(db,async tx=>{
+    const current=await tx.get(ref);
+    if(!current.exists()||Number(current.data().revision)!==revision)throw Error('다른 편집자가 방금 공식 보드를 수정했습니다.');
+    tx.set(firestoreFns.doc(db,'hilfuTeamBackups','slot'+(revision%10)),
+      {state:current.data().state,sourceRevision:revision,reason:'드래프트 명단 반영 전',actorUid:teamUser.uid,createdAt:firestoreFns.serverTimestamp()});
+    tx.update(ref,{state:next,revision:revision+1,version:8,updatedAt:firestoreFns.serverTimestamp()});
+  });
+  if(teamActive){
+    teamRevision=revision+1;teamLastSig=fingerprint(next);teamKnown={...teamKnown,state:next,revision:revision+1};
+    window.HILFU_APP.enterTeamData(next,canEditTeam());
+  }else await openOfficial();
+  setTeamStatus('드래프트 명단을 공식 보드에 반영했습니다. 직전 상태는 📅 지난 경기의 자동 백업에 있습니다.');
+}
 async function copyPersonalToOfficial(){
   if(teamActive||!teamUser||!db||!firestoreFns)return;
   // 개인 동기화가 아직 저장 중이어도 이 기기 개인 보드의 현재 내용을 직접 복사할 수 있습니다.
@@ -495,16 +579,7 @@ async function copyPersonalToOfficial(){
     if(!latest.exists()||!validTeamData(latest.data()?.state))throw Error('공식 팀 보드가 없습니다. 먼저 공식 보드를 생성하세요.');
     const raw=latest.data(),rev=Number(raw.revision)||0;
     // 공식 보드에서 개인 보드로 돌아와도 teamRole이 viewer로 변경되므로 서버 데이터로 권한을 확인합니다.
-    if(raw.ownerUid!==teamUser.uid){
-      const accessRef=firestoreFns.doc(db,'hilfuTeamAccess',TEAM_ID);
-      let granted=false;
-      try{
-        const acl=await firestoreFns.getDocFromServer(accessRef);
-        granted=Boolean(teamUser.emailVerified)&&Array.isArray(acl.data()?.editorEmails)
-          &&acl.data().editorEmails.includes((teamUser.email||'').toLowerCase());
-      }catch{}
-      if(!granted)throw Error('현재 Google 계정에 공식 보드 편집 권한이 없습니다. 감독 또는 승인된 코치 계정으로 로그인하세요.');
-    }
+    await requireOfficialEditor(raw);
     const copy=JSON.parse(JSON.stringify(data));
     const question='현재 이 기기에 표시된 개인 보드 전체를 공식 팀 보드에 반영할까요?\n\n공식 보드의 선수·참석·5쿼터·전술·스코어가 교체되고 팀원에게 즉시 공유됩니다. 개인 클라우드 데이터가 다르더라도 이 기기 화면의 내용만 복사합니다.\n\n복사 전 자동 백업은 생성하지 않습니다. 정말 복사할까요?';
     if(!confirm(question)){setTeamStatus('공식 보드 복사를 취소했습니다.');return;}
@@ -723,7 +798,7 @@ $('matchCreateBtn').onclick=createNewMatch;
 
 $('teamCopyToPersonal').onclick=copyOfficialToPersonal;
 $('teamCopyToOfficial').onclick=copyPersonalToOfficial;
-window.HILFU_TEAM={isActive:()=>teamActive,isHistoryMode:()=>Boolean(historyView),historyLabel:()=>historyView?.label||'',localChanged:triggerTeamSave,toggleMode:()=>teamActive?(historyView?returnCurrentMatch():leaveOfficial()):openOfficial()};
+window.HILFU_TEAM={loadForDraft,commitDraft,officialPlayers:async()=>(await readOfficialForDraft()).state.players,isActive:()=>teamActive,isHistoryMode:()=>Boolean(historyView),historyLabel:()=>historyView?.label||'',localChanged:triggerTeamSave,toggleMode:()=>teamActive?(historyView?returnCurrentMatch():leaveOfficial()):openOfficial()};
 $('teamOpenBtn').onclick=openOfficial;
 $('teamPersonalBtn').onclick=()=>{leaveOfficial();d.close();};
 $('teamPublishBtn').onclick=firstPublish;

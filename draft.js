@@ -1,4 +1,4 @@
-// HILFU FC v8.20 - 분기 드래프트 (개인 보드 전용)
+// HILFU FC v8.21 - 분기 드래프트 (개인 보드 전용)
 // 후보 명단·우선순위·메모·지명 결과는 hilfuStates/{내 UID} 문서의 draft 필드에만 저장합니다.
 // 보드 state에는 절대 넣지 않습니다. state는 공식 보드로 복사되어 누구나 읽을 수 있기 때문입니다.
 (() => {
@@ -304,8 +304,8 @@
   // --- 꾹 눌러 끌어서 순위 옮기기 ---
   // 짧게 누르면 수정 창, 바로 밀면 스크롤, 꾹 누르면 줄이 떠올라 손가락을 따라옵니다.
   // 끌리는 줄은 DOM에서 떼지 않고 이웃 줄을 옮겨 터치 추적이 끊기지 않게 합니다.
-  const listEl=$('draftList'),HOLD_MS=350,SLOP=9;
-  let ignoreClickUntil=0;
+  const listEl=$('draftList'),HOLD_MS=400,SLOP=9;
+  let ignoreClickUntil=0,lastScrollAt=0;
   const openRow=el=>el?.classList?.contains('movable')?el:null;
   function placeAround(row){
     // 화면에 보이는 이웃 기준으로 실제 순위를 정합니다. 필터로 가려진 후보의 순서는 유지됩니다.
@@ -317,16 +317,23 @@
   }
   function lift(){
     if(!drag||drag.lifted)return;
-    const {row}=drag;drag.lifted=true;
+    const {row}=drag;drag.lifted=true;drag.liftY=drag.y;
+    getSelection()?.removeAllRanges();
     drag.grab=drag.y-row.getBoundingClientRect().top;
-    row.classList.add('dragging');listEl.classList.add('sorting');
+    row.classList.add('dragging');$('view-draft').classList.add('sorting');
     try{listEl.setPointerCapture(drag.id);}catch{}
     navigator.vibrate?.(15);
     follow();drag.frame=requestAnimationFrame(autoScroll);
   }
+  function movableRange(){
+    const rows=listEl.querySelectorAll('.movable'),first=rows[0],last=rows[rows.length-1];
+    return [first.offsetTop,last.offsetTop+last.offsetHeight];
+  }
   // 떠 있는 줄과 이동 중인 이웃의 변형에 영향받지 않도록 offsetTop(배치 위치)으로만 계산합니다.
   function follow(){
-    const {row}=drag,top=drag.y-drag.grab-listEl.getBoundingClientRect().top,bottom=top+row.offsetHeight;
+    // 떠 있는 줄은 옮길 수 있는 후보 구역 안에서만 움직입니다.
+    const {row}=drag,[min,max]=movableRange();
+    const top=Math.max(min,Math.min(max-row.offsetHeight,drag.y-drag.grab-listEl.getBoundingClientRect().top)),bottom=top+row.offsetHeight;
     const mid=el=>el.offsetTop+el.offsetHeight/2;
     const swap=(el,where)=>{
       const from=el.offsetTop;row[where](el);drag.moved=true;
@@ -340,21 +347,32 @@
   }
   function autoScroll(){
     if(!drag?.lifted)return;
-    const top=$('draftBoard').getBoundingClientRect().bottom+35,bottom=innerHeight-70,y=drag.y;
-    const speed=y<top?-Math.min(14,(top-y)/5+2):y>bottom?Math.min(14,(y-bottom)/5+2):0;
-    if(speed){window.scrollBy({top:speed,behavior:'instant'});follow();}
+    const y=drag.y,ceiling=$('draftBoard').getBoundingClientRect().bottom,floor=innerHeight-20;
+    const listTop=listEl.getBoundingClientRect().top,[min,max]=movableRange();
+    // 끝 쪽으로 실제로 끌었을 때만, 그리고 그 방향에 가려진 후보가 남아 있는 만큼만 스크롤합니다.
+    const hiddenAbove=ceiling+6-(listTop+min),hiddenBelow=listTop+max-floor;
+    const up=ceiling+35-y,down=y-(innerHeight-70);
+    let step=0;
+    if(up>0&&y<drag.liftY-SLOP&&hiddenAbove>0)step=-Math.min(14,up/5+2,hiddenAbove);
+    else if(down>0&&y>drag.liftY+SLOP&&hiddenBelow>0)step=Math.min(14,down/5+2,hiddenBelow);
+    if(step){window.scrollBy({top:step,behavior:'instant'});follow();}
     drag.frame=requestAnimationFrame(autoScroll);
   }
   listEl.addEventListener('pointerdown',ev=>{
     const row=openRow(ev.target.closest('.draft-row'));
     if(!row||drag||ev.button||ev.target.closest('.draft-pick'))return;
+    ignoreClickUntil=0;
+    // 흐르던 스크롤을 멈추려고 댄 손가락은 끌기도, 수정 창 열기도 하지 않습니다.
+    if(Date.now()-lastScrollAt<150){ignoreClickUntil=Date.now()+1500;return;}
     drag={id:ev.pointerId,row,x:ev.clientX,y:ev.clientY,startY:ev.clientY,lifted:false,moved:false,stale:false};
+    getSelection()?.removeAllRanges();
     drag.timer=setTimeout(lift,HOLD_MS);
   });
   // 줄이 누른 자리에서 벗어나도 놓침을 알 수 있도록 창 전체에서 추적합니다.
   window.addEventListener('pointermove',ev=>{
     if(drag?.id!==ev.pointerId)return;
     if(!drag.lifted){
+      drag.y=ev.clientY;
       if(Math.hypot(ev.clientX-drag.x,ev.clientY-drag.startY)>SLOP)endDrag(ev);
       return;
     }
@@ -364,7 +382,7 @@
     if(drag?.id!==ev.pointerId)return;
     const {row,lifted,moved,stale,frame,timer}=drag;clearTimeout(timer);cancelAnimationFrame(frame);drag=null;
     if(lifted){
-      row.classList.remove('dragging');listEl.classList.remove('sorting');row.style.transform='';
+      row.classList.remove('dragging');$('view-draft').classList.remove('sorting');row.style.transform='';
       ignoreClickUntil=Date.now()+400;
     }
     if(moved){placeAround(row);const e=byId(row.dataset.row);if(e)say(`${e.name} → ${live().indexOf(e)+1}순위`);commit();}
@@ -373,8 +391,19 @@
   for(const type of ['pointerup','pointercancel'])window.addEventListener(type,endDrag);
   // 떠오른 뒤에는 화면 스크롤과 길게 누르기 메뉴를 막습니다. 떠오르기 전 밀기는 브라우저가 스크롤합니다.
   listEl.addEventListener('touchmove',ev=>{if(drag?.lifted)ev.preventDefault();},{passive:false});
-  listEl.addEventListener('contextmenu',ev=>{if(drag)ev.preventDefault();});
-  $('view-draft').addEventListener('click',ev=>{if(Date.now()<ignoreClickUntil){ev.preventDefault();ev.stopImmediatePropagation();}},true);
+  listEl.addEventListener('contextmenu',ev=>{if(drag||ev.target.closest('.movable'))ev.preventDefault();});
+  document.addEventListener('selectstart',ev=>{if(drag)ev.preventDefault();});
+  // 이미 선택된 글자가 브라우저 기본 끌기로 딸려 오지 않게 합니다.
+  $('view-draft').addEventListener('dragstart',ev=>ev.preventDefault());
+  window.addEventListener('scroll',()=>{
+    lastScrollAt=Date.now();
+    if(drag&&!drag.lifted)endDrag({pointerId:drag.id}); // 누르는 동안 화면이 흐르면 끌기로 보지 않습니다.
+  },{passive:true});
+  $('view-draft').addEventListener('click',ev=>{
+    // 끌기를 놓을 때 생기는 클릭 한 번만 무시하고, 바로 이어서 누르는 지명 버튼은 받습니다.
+    if(Date.now()<ignoreClickUntil&&!ev.target.closest('.draft-pick')){ev.preventDefault();ev.stopImmediatePropagation();}
+    ignoreClickUntil=0;
+  },true);
   listEl.addEventListener('keydown',ev=>{
     const main=ev.target.closest('.draft-main'),row=openRow(main?.closest('.draft-row'));
     if(!row||drag||!['ArrowUp','ArrowDown'].includes(ev.key))return;
@@ -426,7 +455,7 @@
 
   window.HILFU_DRAFT={
     setUser(next){
-      if(drag){clearTimeout(drag.timer);cancelAnimationFrame(drag.frame);drag=null;listEl.classList.remove('sorting');}
+      if(drag){clearTimeout(drag.timer);cancelAnimationFrame(drag.frame);drag=null;$('view-draft').classList.remove('sorting');}
       lastPickCount={us:0,them:0};
       uid=next||null;draft=empty();cloudState='idle';
       if(uid)try{draft=clean(JSON.parse(localStorage.getItem(storeKey(uid))));}catch{}

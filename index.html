@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#071e23" />
-<title>HILFU FC | 지난 경기 삭제 v8.17</title>
+<title>HILFU FC | 분기 드래프트 v8.18</title>
 <style>
 :root{--bg:#071e23;--panel:#0c292f;--panel2:#10343a;--line:#21464b;--muted:#99b6b7;--text:#ebf5f2;--mint:#75edc0;--green:#159c6c;--red:#ff9b98;--amber:#ffd78e;--r:18px}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Pretendard","Noto Sans KR",system-ui,sans-serif;background:radial-gradient(ellipse at top left,#154340 0%,var(--bg) 42%);color:var(--text);min-height:100vh}button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}.wrap{width:min(1240px,100%);margin:auto;padding:28px 24px 70px}.topbar{display:flex;align-items:center;gap:15px;justify-content:space-between;flex-wrap:wrap}.brand{display:flex;gap:13px;align-items:center}.logo{width:48px;height:48px;display:grid;place-items:center;background:var(--mint);color:#0b2928;border-radius:14px;font-size:23px;font-weight:950;letter-spacing:-3px;box-shadow:0 12px 34px #0b060622}.brand h1{font-size:19px;letter-spacing:.8px;margin:0}.brand p{margin:2px 0 0;color:var(--muted);font-size:12px}.topactions{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:11px;padding:10px 13px;white-space:nowrap;font-weight:650}.btn:hover{border-color:var(--mint)}.btn.primary{background:var(--mint);border-color:var(--mint);color:#0d2b2a}.btn.small{padding:7px 10px;font-size:12px}.btn.danger{color:var(--red)}.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin:34px 0 23px;flex-wrap:wrap}.kicker{display:inline-block;color:var(--mint);font-weight:760;font-size:11px;letter-spacing:2px}.hero h2{font-size:clamp(26px,4vw,39px);letter-spacing:-1.8px;margin:7px 0}.hero p{margin:0;color:var(--muted);font-size:14px}.statrow{display:flex;gap:9px}.stat{min-width:98px;border:1px solid var(--line);background:#0f3235cc;border-radius:13px;padding:13px 17px}.stat b{display:block;color:var(--mint);font-size:23px;font-variant-numeric:tabular-nums}.stat small{color:var(--muted);font-size:11px}.tabs{display:flex;gap:7px;border-bottom:1px solid var(--line);margin-bottom:19px}.tab{border:0;background:transparent;color:var(--muted);padding:13px 18px;font-weight:750;border-bottom:3px solid transparent}.tab[aria-selected="true"]{color:var(--mint);border-bottom-color:var(--mint)}.view{display:none}.view.active{display:block}.layout{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr);gap:17px}.panel{background:#0c292fdd;border:1px solid var(--line);border-radius:var(--r);padding:18px}.panelhead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.panelhead h3{margin:0;font-size:17px}.panelhead p{margin:3px 0 0;color:var(--muted);font-size:12px}.quarterrow{display:flex;gap:6px;flex-wrap:wrap}.qbtn{border:1px solid var(--line);background:#0b252b;color:var(--muted);border-radius:9px;padding:7px 12px;font-weight:750}.qbtn.active{background:var(--mint);color:var(--bg);border-color:var(--mint)}.pitch{position:relative;width:100%;aspect-ratio:1/1.04;max-height:610px;border-radius:14px;overflow:hidden;border:2px solid #6bcda8;background:repeating-linear-gradient(180deg,#167c5a 0%,#167c5a 12.5%,#187453 12.5%,#187453 25%);box-shadow:inset 0 0 32px #052e2766}.pitch:before{content:"";position:absolute;inset:13px;border:1.5px solid #d2f0d870;pointer-events:none}.half{position:absolute;top:50%;width:100%;border-top:1.5px solid #d2f0d870}.circle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:25%;aspect-ratio:1;border:1.5px solid #d2f0d870;border-radius:50%}.penalty{position:absolute;left:25%;width:50%;height:16%;border:1.5px solid #d2f0d870}.penalty.top{top:13px;border-top:0}.penalty.bottom{bottom:13px;border-bottom:0}.six{position:absolute;left:37%;width:26%;height:7%;border:1.5px solid #d2f0d870}.six.top{top:13px;border-top:0}.six.bottom{bottom:13px;border-bottom:0}.position{position:absolute;transform:translate(-50%,-50%);width:clamp(70px,16%,105px);min-height:50px;background:#092c30ed;color:white;border:1px solid #84e8c59f;border-radius:10px;box-shadow:0 6px 14px #07271f70;padding:5px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .15s,background .15s;text-align:center}.position:hover{transform:translate(-50%,-50%) scale(1.06);background:#184b46}.position.empty{border:1px dashed #c3eee1a0;background:#0b474680}.poslabel{font-size:10px;color:var(--mint);font-weight:800}.posname{font-size:13px;font-weight:800;white-space:nowrap;text-overflow:ellipsis;max-width:100%;overflow:hidden}.position.empty .posname{opacity:.8;font-weight:500}.pitchfooter{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:13px;flex-wrap:wrap;color:var(--muted);font-size:12px}.tip{background:#123e3d;border:1px solid #236057;border-radius:12px;color:#c6e2d7;padding:12px 14px;font-size:13px;margin-top:14px}.sidecolumn{display:grid;align-content:start;gap:17px}.minirow{display:flex;justify-content:space-between;padding:10px 0;align-items:center;border-bottom:1px solid var(--line);gap:8px}.minirow:last-child{border-bottom:0}.minirow span{font-size:13px}.minirow b{font-variant-numeric:tabular-nums}.muted{color:var(--muted)}.chip{display:inline-block;border-radius:7px;background:#20464a;color:#c2efe0;padding:3px 7px;font-size:11px;font-weight:700}.alert{color:var(--amber)}.tools{display:flex;gap:8px;flex-wrap:wrap}.rostergrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.playercard{background:#0d3035;border:1px solid var(--line);border-radius:14px;padding:15px}.playercard.inactive{opacity:.53}.playerhead{display:flex;justify-content:space-between;align-items:center;gap:10px}.playerhead strong{font-size:16px}.playercard .meta{margin-top:6px;color:var(--muted);font-size:12px;min-height:32px}.playercard .roles{margin-top:9px;display:flex;gap:4px;flex-wrap:wrap;min-height:25px}.playerfoot{border-top:1px solid var(--line);padding-top:12px;margin-top:12px;display:flex;justify-content:space-between;align-items:center}.checkline{display:inline-flex;align-items:center;gap:6px;color:#d5eae4;font-size:12px}.checkline input{accent-color:#58dcb1;width:16px;height:16px}.count{color:var(--muted);font-size:13px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;min-width:630px}th,td{padding:13px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--muted);font-weight:700;background:#12343a}td{font-size:13px}tr:last-child td{border-bottom:0}.bar{height:8px;border-radius:50px;background:#1d4448;overflow:hidden;min-width:85px}.bar>i{display:block;height:100%;border-radius:50px;background:linear-gradient(90deg,#2eaf83,#8bf2bd)}.legend{font-size:12px;color:var(--muted)}.emptyhint{text-align:center;padding:36px;color:var(--muted)}dialog{border:1px solid #42695f;border-radius:18px;background:#102e32;color:var(--text);padding:0;width:min(440px,calc(100vw - 26px));max-height:85vh;box-shadow:0 30px 100px #0009}dialog::backdrop{background:#001b20bb;backdrop-filter:blur(5px)}.dlgbody{padding:22px}.dlghead{display:flex;align-items:start;justify-content:space-between;gap:20px;margin-bottom:15px}.dlghead h3{font-size:20px;margin:0}.dlghead p{font-size:12px;color:var(--muted);margin:4px 0 0}.close{border:0;background:transparent;color:var(--muted);font-size:24px;line-height:1}.field{display:block;margin-bottom:13px}.field>span{display:block;font-size:12px;font-weight:750;color:#bcd7d2;margin-bottom:6px}.field input{width:100%;background:#0a2328;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px}.dlgactions{display:flex;justify-content:space-between;gap:8px;margin-top:19px}.candidatewrap{max-height:52vh;overflow:auto;display:grid;gap:7px}.candidate{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;background:#13393c;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px 12px;text-align:left}.candidate:hover{border-color:var(--mint)}.candidate b{font-size:14px}.candidate small{font-size:11px;color:var(--muted)}.candidate .reco{font-size:11px;color:var(--mint)}.footer{color:#7ea3a4;font-size:12px;text-align:center;margin:35px auto 0}.tactics-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:17px}.tactic-pitch{max-height:700px}.tactic-layer{position:absolute;inset:0;pointer-events:none}#tacticMarkers{touch-action:none;overscroll-behavior:contain;-webkit-user-select:none;-webkit-touch-callout:none}.tactic-marker{pointer-events:auto;position:absolute;transform:translate(-50%,-50%);min-width:54px;max-width:104px;min-height:44px;padding:4px 6px;border-radius:999px;border:2px solid rgba(255,255,255,.28);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-weight:800;color:#fff;box-shadow:0 8px 18px rgba(0,0,0,.22);touch-action:none;user-select:none;z-index:3}.tactic-marker small{font-size:10px;opacity:.9;font-weight:700;line-height:1}.tactic-marker b{font-size:12px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:92px}.tactic-marker.home{background:linear-gradient(180deg,#0a4055,#0d637b);border-color:#76d9ff;z-index:10}.tactic-marker.away{background:linear-gradient(180deg,#7a2b16,#b14c20);border-color:#ffc18c;z-index:5}.tactic-marker.dragging{box-shadow:0 14px 28px rgba(0,0,0,.35);scale:1.05}.tactic-marker.home.dragging{z-index:12}.tactic-marker.away.dragging{z-index:8}.tactic-legend{display:flex;gap:8px;flex-wrap:wrap}.legend-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:#163a3f;border:1px solid var(--line);font-size:12px}.legend-dot{width:11px;height:11px;border-radius:50%}.legend-dot.home{background:#2fb8ea}.legend-dot.away{background:#df6d31}.notearea{width:100%;min-height:150px;resize:vertical;background:#0a2328;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;line-height:1.6}.stack{display:grid;gap:10px}.subtools{display:flex;gap:8px;flex-wrap:wrap}.minihelp{font-size:12px;color:var(--muted);line-height:1.6}.tactic-summary{display:grid;gap:10px}.formrow{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.formrow .field-inline{display:flex;flex-direction:column;gap:5px;min-width:150px}.field-inline span{font-size:12px;color:#bcd7d2;font-weight:700}.field-inline select{background:#0a2328;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 11px}.chipline{display:flex;gap:6px;flex-wrap:wrap}.chip.outline{background:transparent;border:1px solid var(--line);color:#cae7de}
@@ -160,11 +160,42 @@
 .shared-note-label{display:block;font-size:12px;font-weight:800;color:#aeeed8;margin-bottom:7px}
 .shared-note-area{min-height:112px;font-size:13px}
 .shared-note-area:disabled{opacity:.78;cursor:default}
+
+/* v8.18 분기 드래프트 (개인 보드 전용) */
+.tab[hidden],#view-draft [hidden],#officialDraftPanel[hidden]{display:none!important}
+.draft-lock{font-size:12px;color:#a9f4cc}
+.draft-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;margin:13px 0}
+.draft-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.draft-seg button{border:1px solid var(--line);background:#0b252b;color:#bcd7d2;border-radius:9px;padding:9px 4px;font-size:12px;font-weight:750}
+.draft-seg button[aria-pressed="true"]{background:#175c4b;border-color:var(--mint);color:#eafff6}
+.draft-find{display:flex;gap:8px}.draft-find input,.draft-find select,#draftTitle,#draftEditor select,.draft-paste{background:#0a2328;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+.draft-find input{flex:1}#draftTitle{width:100%;font-weight:750}#draftEditor select{width:100%}
+.draft-paste{width:100%;min-height:170px;resize:vertical;font:inherit;font-size:13px}
+.draft-balance,.draft-message{font-size:12px;color:#c6dfdb;margin:0}.draft-message{min-height:18px;color:var(--mint)}
+.draft-list{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.draft-heading{font-size:12px;font-weight:800;color:var(--muted);padding:9px 2px 1px}
+.draft-row{display:flex;align-items:stretch;gap:8px;background:#0d2f33;border:1px solid var(--line);border-left:4px solid #3d656a;border-radius:11px;padding:8px}
+.draft-row.picked-us{border-left-color:var(--mint);background:#123f39}.draft-row.picked-them{border-left-color:#ff9f5a;background:#33291f}
+.draft-row.picked-them .draft-name b{color:#d9c3ae;text-decoration:line-through}
+.draft-move{display:grid;gap:4px;width:32px;flex-shrink:0}.draft-move button{border:0;border-radius:7px;background:#174148;color:#bfe2dc;font-size:11px;min-height:26px;padding:0}
+.draft-main{flex:1;min-width:0;border:0;background:transparent;color:inherit;text-align:left;padding:2px 0;display:grid;gap:5px;align-content:center}
+.draft-name{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.draft-name i{font-style:normal;font-size:12px;color:var(--amber);font-weight:800;min-width:18px;font-variant-numeric:tabular-nums}.draft-name b{font-size:15px}
+.draft-tag{font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px}.draft-tag.us{background:var(--mint);color:#0d2b2a}.draft-tag.them{background:#ff9f5a;color:#2f1a08}
+.draft-sub{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.draft-sub small,.draft-memo{font-size:11px;color:var(--muted)}.draft-memo{overflow-wrap:anywhere}
+.draft-picks{display:flex;gap:6px;align-items:center;flex-shrink:0}
+.draft-pick{border:1px solid;background:transparent;border-radius:9px;min-width:46px;min-height:44px;font-size:12px;font-weight:800;padding:0}
+.draft-pick.us{color:var(--mint);border-color:#3b9b7d}.draft-pick.them{color:#ffb680;border-color:#a56a3f}
+.draft-pick.us[aria-pressed="true"]{background:var(--mint);color:#0d2b2a}.draft-pick.them[aria-pressed="true"]{background:#ff9f5a;color:#2f1a08}
+#draftPasteDialog,#draftImport,#draftEditor{width:min(600px,calc(100vw - 24px));max-height:90vh}
+#draftImportBody p{font-size:13px;line-height:1.65}#draftImportStatus{font-size:13px;color:var(--amber);min-height:20px}
+#officialDraftPanel{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#113738;border:1px solid #2c6c5c;border-radius:12px;padding:13px 15px;margin-bottom:15px}
+#officialDraftPanel p{color:#b8d5d0;font-size:12px;margin:3px 0 0}
+@media(max-width:600px){.tab{white-space:nowrap}.tab[data-tab]{font-size:12px;padding:12px 2px}.tabs{gap:2px}}
 </style>
 </head>
 <body>
 <div class="wrap">
-<header class="topbar"><div class="brand"><div class="logo">H<span style="font-size:13px;letter-spacing:0">FC</span></div><div><h1>HILFU FC</h1><p>TEAM & TACTICS MANAGER · v8.17 · 지난 경기 삭제(감독 전용)</p></div></div><div class="topactions"><button class="btn" id="cloudBtn" type="button">☁ 로그인·팀 공유 <span id="syncBadge" class="syncbadge">미연결</span></button><button class="btn" id="exportBtn">↓ 데이터 백업</button><button class="btn" id="importBtn">↑ 백업 불러오기</button><input type="file" id="importFile" accept="application/json,.json" hidden><button class="btn" id="resetBtn">초기화</button></div></header>
+<header class="topbar"><div class="brand"><div class="logo">H<span style="font-size:13px;letter-spacing:0">FC</span></div><div><h1>HILFU FC</h1><p>TEAM & TACTICS MANAGER · v8.18 · 분기 드래프트</p></div></div><div class="topactions"><button class="btn" id="cloudBtn" type="button">☁ 로그인·팀 공유 <span id="syncBadge" class="syncbadge">미연결</span></button><button class="btn" id="exportBtn">↓ 데이터 백업</button><button class="btn" id="importBtn">↑ 백업 불러오기</button><input type="file" id="importFile" accept="application/json,.json" hidden><button class="btn" id="resetBtn">초기화</button></div></header>
 <div class="board-mode-banner"><div><b id="boardModeTitle">⚽ 공식 팀 보드 불러오는 중</b><span id="boardModeDescription">로그인 없이 공식 라인업과 전술을 확인할 수 있습니다.</span></div><div class="board-mode-actions">
   <button class="btn small" id="boardHistoryBtn" type="button" hidden>📅 지난 경기</button>
   <button class="btn primary small" id="boardNewMatchBtn" type="button" hidden>＋ 새 경기</button>
@@ -207,16 +238,30 @@
   <p class="score-help" id="scoreHelp">위의 1Q~5Q 점수 카드를 누르면 해당 쿼터의 득점을 입력할 수 있습니다.</p>
 </section>
 
-<nav class="tabs" aria-label="메뉴"><button class="tab" data-tab="lineup" aria-selected="true">⚽ 라인업</button><button class="tab" data-tab="tactics" aria-selected="false">🧭 전술판</button><button class="tab" data-tab="roster" aria-selected="false">👥 선수 명단</button><button class="tab" data-tab="stats" aria-selected="false">📊 출전시간</button></nav>
+<nav class="tabs" aria-label="메뉴"><button class="tab" data-tab="lineup" aria-selected="true">⚽ 라인업</button><button class="tab" data-tab="tactics" aria-selected="false">🧭 전술판</button><button class="tab" data-tab="roster" aria-selected="false">👥 선수 명단</button><button class="tab" data-tab="stats" aria-selected="false">📊 출전시간</button><button class="tab" id="draftTab" data-tab="draft" aria-selected="false">🎯 드래프트</button></nav>
 <section class="view active" id="view-lineup"><div class="layout"><div class="panel"><div class="panelhead"><div><h3 id="formationHeading">포메이션 4-1-2-3</h3><p id="formationSub">수미 1명 · 중앙 미드필더 2명</p></div><div class="formhead"><label for="formationSelect" class="legend">포메이션</label><select class="formation-select" id="formationSelect"><option value="433">4-1-2-3 (4-3-3)</option></select><div class="quarterrow" id="quarterTabs"></div></div></div><div class="pitch"><div class="half"></div><div class="circle"></div><div class="penalty top"></div><div class="penalty bottom"></div><div class="six top"></div><div class="six bottom"></div><div id="pitchPositions"></div></div><div class="pitchfooter"><span>탭하면 선수 선택 · 드래그하면 자유 이동 · 다른 칸 위에 놓으면 선수 교환</span><span id="qCount">0 / 11명</span></div><div class="tools" style="margin-top:13px"><button class="btn primary small" id="autoBtn">⚡ 5쿼터 포지션 최적 편성</button><button class="btn small" id="sampleBtn">Q1 예시 배치</button><button class="btn small" id="clearBtn">현재 쿼터 비우기</button><button class="btn small" id="resetPositionBtn">위치 초기화</button></div><div class="tip">💡 <b>운영 팁</b> · 먼저 ‘선수 명단’에서 참석자를 체크하세요. 자동 편성은 선수의 주·부 포지션과 필드 출전 횟수를 함께 최적화한 <b>초안</b>이며, 감독이 최종 조정하면 됩니다.</div></div><aside class="sidecolumn"><div class="panel"><div class="panelhead"><div><h3>현재 쿼터</h3><p id="quarterLabel">1쿼터 · 25분</p></div><span class="chip" id="filledBadge">미완성</span></div><div id="quarterSummary"></div></div>
 <div class="panel"><div class="panelhead"><div><h3>쿼터 운영</h3><p>균등 출전을 확인하세요</p></div><button class="btn small" data-go="stats">자세히</button></div><div id="minuteSummary"></div></div><div class="panel"><div class="panelhead"><div><h3>공통 전술 메모</h3><p>라인업·전술판 공유 · 쿼터별 저장</p></div><span class="chip" id="tacticLabel">4-3-3</span></div><div class="formation-guide-brief" id="lineupGuideBrief"></div><details class="formation-guide-details" id="lineupGuideDetails" open><summary>포지션별 기본 역할 보기</summary><div class="formation-guide-roles" id="lineupGuideRoles"></div></details><label class="shared-note-label" for="lineupTacticNote">✍️ 직접 작성하는 전술 메모</label><textarea id="lineupTacticNote" class="notearea shared-note-area" placeholder="선수별 주문·상대 대응을 기록하면 전술판에도 함께 반영됩니다."></textarea><p class="minihelp">위 기본 전술은 포메이션에 맞춰 자동 변경됩니다. 직접 쓴 메모는 그대로 보존됩니다.</p></div></aside></div></section>
 <section class="view" id="view-tactics"><div class="tactics-layout"><div class="panel"><div class="panelhead"><div><h3>전술 설명 보드</h3><p>선택한 두 포메이션의 공격·수비·중원 맞대결을 기준으로 배치합니다. 손으로 옮긴 위치는 유지됩니다.</p></div><div class="formhead"><div class="quarterrow" id="tacticQuarterTabs"></div></div></div><div class="formrow" style="margin-bottom:14px"><label class="field-inline"><span>우리 팀</span><select id="tacticOurFormation" disabled><option>자동 불러오기</option></select></label><label class="field-inline"><span>상대 포메이션</span><select id="opponentFormationSelect"><option value="442">4-4-2</option></select></label><div class="subtools"><button class="btn small" id="resetTacticOwnBtn" type="button">우리 위치 다시 불러오기</button><button class="btn small" id="resetOpponentBtn" type="button">상대 위치 초기화</button></div></div><div class="draw-toolbar" aria-label="전술판 도구"><button class="toolbtn move" type="button" data-tactic-tool="move" aria-pressed="true">✋ 말판 이동</button><button class="toolbtn pass" type="button" data-tactic-tool="pass" aria-pressed="false">➜ 패스</button><button class="toolbtn run" type="button" data-tactic-tool="run" aria-pressed="false">➜ 침투</button><button class="toolbtn press" type="button" data-tactic-tool="press" aria-pressed="false">➜ 압박</button><button class="toolbtn erase" type="button" data-tactic-tool="erase" aria-pressed="false">⌫ 화살표 지우개</button><button class="btn small" id="undoArrowBtn" type="button">↶ 화살표 실행취소</button><button class="btn small danger" id="clearArrowsBtn" type="button">전체 지우기</button><button class="btn primary small" id="saveTacticPngBtn" type="button">⬇ PNG 저장</button></div><p class="tactic-help">패스·침투·압박을 선택한 뒤 경기장에서 시작점부터 끝점까지 끌어보세요. 지우개는 화살표를 탭하면 됩니다.</p><div id="tacticStatus" role="status"></div><div class="pitch tactic-pitch" id="tacticBoard" data-tool="move"><div class="half"></div><div class="circle"></div><div class="penalty top"></div><div class="penalty bottom"></div><div class="six top"></div><div class="six bottom"></div><svg id="tacticArrows" class="tactic-arrows" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="전술 이동 화살표"></svg><div id="tacticMarkers" class="tactic-layer"></div></div><div class="pitchfooter"><span>파란색은 우리 팀, 주황색은 상대 팀 · 마주 보는 말판은 일부 겹칠 수 있습니다 · 드래그로 자유 조정</span><span id="tacticCount">우리 0 · 상대 0</span></div><div class="tip">💡 <b>활용 팁</b> · 1쿼터 라인업을 짠 뒤 전술판으로 넘어오면 같은 쿼터의 선수/포지션/위치를 그대로 보여줍니다. 상대 포메이션만 바꿔도 기본 배치가 자동 생성되어 감독 설명용 말판처럼 사용할 수 있습니다.</div></div><aside class="sidecolumn"><div class="panel"><div class="panelhead"><div><h3>보드 요약</h3><p>쿼터별 전술 설명 준비</p></div><span class="chip" id="tacticQuarterBadge">1Q</span></div><div class="tactic-summary"><div class="minirow"><span class="muted">우리 포메이션</span><b id="tacticOurName">-</b></div><div class="minirow"><span class="muted">상대 포메이션</span><b id="tacticOppName">-</b></div><div class="minirow"><span class="muted">우리 배치 선수</span><b id="tacticOwnCount">0명</b></div><div class="minirow"><span class="muted">상대 말판 수</span><b id="tacticOppCount">0개</b></div></div><div class="tactic-legend" style="margin-top:12px"><span class="legend-pill"><i class="legend-dot home"></i>우리 팀</span><span class="legend-pill"><i class="legend-dot away"></i>상대 팀</span></div></div><div class="panel"><div class="panelhead"><div><h3>상대 선수 이름 · 역할</h3><p>11명 말판의 이름을 직접 입력하면 전술판에 반영됩니다.</p></div></div><div class="opponent-list" id="opponentLabelList"></div></div><div class="panel"><div class="panelhead"><div><h3>공통 전술 메모</h3><p>라인업·전술판 공유 · 쿼터별 저장</p></div></div><div class="formation-guide-brief" id="tacticGuideBrief"></div><details class="formation-guide-details" id="tacticGuideDetails" open><summary>포지션별 기본 역할 보기</summary><div class="formation-guide-roles" id="tacticGuideRoles"></div></details><label class="shared-note-label" for="tacticNote">✍️ 직접 작성하는 전술 메모</label><textarea id="tacticNote" class="notearea shared-note-area" placeholder="선수별 주문·상대 대응을 기록하면 라인업에도 함께 반영됩니다."></textarea><p class="minihelp">포메이션 기본 역할은 자동 표시됩니다. 직접 쓴 메모는 두 화면에 같은 내용으로 저장됩니다.</p></div></aside></div></section>
 <section class="view" id="view-roster"><div class="panel"><div class="panelhead"><div><h3>선수 관리 <span class="count" id="rosterCount"></span></h3><p>참석 여부를 체크하고, 선수별 가능 포지션을 여러 개 선택하고, 주 포지션을 따로 지정하세요.</p></div><button class="btn primary" id="addPlayer">＋ 선수 추가</button></div>
 <div class="ocr-panel"><div><b>📸 밴드 참석 명단 가져오기</b><p>밴드 투표 화면의 <b>‘참석’에 투표한 이름만</b> 자동 체크합니다. 불참·미정·미투표 이름은 제외하며 적용 전에 결과를 확인합니다.</p></div><button class="btn primary" id="openOcr">스크린샷 불러오기</button></div>
+<div id="officialDraftPanel" hidden><div><b>🎯 드래프트 명단 가져오기</b><p id="officialDraftCount"></p></div><button class="btn primary" id="officialDraftBtn" type="button">뽑은 선수 가져오기</button></div>
 <p id="rosterEditFeedback" class="roster-edit-feedback" role="status" aria-live="polite" hidden></p>
 <div class="rostergrid" id="rosterGrid"></div></div></section>
 <section class="view" id="view-stats"><div class="panel"><div class="panelhead"><div><h3>출전시간 집계</h3><p>1쿼터 25분 기준 · 필드 출전시간만 계산하고 GK는 별도 집계</p></div><span class="chip">총 5쿼터 / 125분</span></div><div class="tablewrap"><table><thead><tr><th>선수</th><th>참석</th><th>필드 Q</th><th>필드 출전시간</th><th>GK Q (시간 제외)</th><th>필드 비중</th></tr></thead><tbody id="statsBody"></tbody></table></div><p class="legend" style="margin-top:14px">출전시간은 필드 포지션에 배치된 쿼터 × 25분입니다. GK 출전은 기록만 별도로 표시하고 분 단위 출전시간에서는 제외합니다. 경기 중 교체·부분 출전은 아직 반영되지 않습니다.</p></div></section>
-<footer class="footer">HILFU FC · v8.17 · 지난 경기 삭제(감독 전용)</footer>
+<section class="view" id="view-draft"><div class="panel"><div class="panelhead"><div><h3>🎯 분기 드래프트</h3><p>후보를 우선순위로 정리하고, 지명될 때마다 우리·상대를 누르세요.</p></div><span class="draft-lock" id="draftSync"></span></div>
+<div id="draftSignedOut"><p class="tip">드래프트 후보와 순위는 내 Google 계정에만 저장됩니다. 로그인하면 사용할 수 있습니다.</p><button class="btn primary" id="draftLoginBtn" type="button">로그인하기</button></div>
+<div id="draftBody" hidden>
+<input id="draftTitle" maxlength="40" placeholder="드래프트 이름 (예: 2027년 1분기)" aria-label="드래프트 이름">
+<div class="tools" style="margin-top:10px"><button class="btn primary small" id="draftAddMany" type="button">＋ 후보 추가 (명단·캡처)</button><button class="btn small" id="draftAddOne" type="button">＋ 한 명 추가</button><button class="btn small" id="draftFromOfficial" type="button">공식 명단에서 포지션 채우기</button></div>
+<div class="draft-controls">
+<div class="draft-seg" role="group" aria-label="지명 상태"><button type="button" data-draft-status="all">전체 <b></b></button><button type="button" data-draft-status="open">남은 선수 <b></b></button><button type="button" data-draft-status="us">우리 <b></b></button><button type="button" data-draft-status="them">상대 <b></b></button></div>
+<div class="draft-seg" role="group" aria-label="포지션"><button type="button" data-draft-group="all">모두</button><button type="button" data-draft-group="GK">GK</button><button type="button" data-draft-group="DF">수비</button><button type="button" data-draft-group="MF">미드</button><button type="button" data-draft-group="FW">공격</button><button type="button" data-draft-group="none">미입력</button></div>
+<div class="draft-find"><input id="draftSearch" placeholder="이름 검색" autocomplete="off" aria-label="후보 이름 검색"><select id="draftSort" aria-label="정렬"><option value="priority">우선순위순</option><option value="position">포지션별</option><option value="name">이름순</option></select></div>
+<p class="draft-balance" id="draftBalance"></p><p class="draft-message" id="draftMessage" role="status"></p></div>
+<ul class="draft-list" id="draftList"></ul>
+<div class="tools" style="margin-top:16px"><button class="btn primary" id="draftExportBtn" type="button">뽑은 선수를 공식 보드로 가져오기</button><button class="btn small" id="draftClearPicks" type="button">지명 초기화</button><button class="btn small danger" id="draftClearAll" type="button">후보 전체 삭제</button></div>
+</div></div></section>
+<footer class="footer">HILFU FC · v8.18 · 분기 드래프트</footer>
 </div>
 <dialog id="ocrDialog"><div class="dlgbody ocr-content"><div class="dlghead"><div><h3>밴드 참석 명단 인식</h3><p>투표 결과에서 ‘참석’ 항목 아래의 이름만 자동 선택합니다.</p></div><button class="close" id="closeOcr" type="button" aria-label="닫기">×</button></div>
 <label class="field"><span>① 참석자 명단 스크린샷</span><input id="ocrFile" type="file" accept="image/*"/></label>
@@ -228,6 +273,22 @@
 <div id="ocrResult" class="ocr-results" hidden><b id="ocrResultCount">0명 발견</b><p class="ocr-guidance" id="ocrSectionNote"></p><div id="ocrMatches" class="ocr-grid"></div><p class="ocr-guidance" id="ocrUncertain"></p><p class="ocr-guidance">※ 최종 적용 시 체크된 선수만 참석 처리하고, 나머지는 미참석으로 변경합니다. 미참석 선수의 기존 라인업 배치도 제거됩니다.</p><div class="dlgactions"><button class="btn primary" id="applyAttendance" type="button">이 명단으로 참석 체크 적용</button></div></div>
 <p class="legend">OCR은 브라우저에서 실행되며 처음에는 인터넷으로 한국어 인식 모델을 내려받습니다. 원본 사진은 별도 서버로 전송하지 않습니다. <b>‘참석’ 구역을 식별하지 못하면 누구도 자동 체크하지 않습니다.</b> 불참·미정도 나온 전체 투표 결과 화면을 올리면 구분하기 좋습니다. 실제 밴드 화면 구성에 따라 인식 결과를 꼭 검토하세요.</p>
 </div></dialog>
+<dialog id="draftPasteDialog"><div class="dlgbody ocr-content"><div class="dlghead"><div><h3>후보 추가</h3><p>밴드 투표의 참석·불참·미참여 명단을 그대로 붙여넣으세요. 모두 후보가 됩니다.</p></div><button type="button" class="close" data-draft-close aria-label="닫기">×</button></div>
+<label class="field"><span>밴드 투표 캡처로 읽기 (선택)</span><input id="draftPasteFile" type="file" accept="image/*"></label>
+<label class="field"><span>명단</span><textarea class="draft-paste" id="draftPaste" placeholder="선수01(A), 선수02(B)&#10;또는 한 줄에 한 명씩&#10;선수03 CB LB 발이 빠름"></textarea></label>
+<p class="ocr-guidance" id="draftPasteInfo" role="status"></p>
+<div class="dlgactions"><button class="btn" type="button" data-draft-close>취소</button><button class="btn primary" type="button" id="draftPasteApply">후보에 추가</button></div></div></dialog>
+<dialog id="draftEditor"><form id="draftEditorForm" class="dlgbody ocr-content"><div class="dlghead"><div><h3 id="draftEditTitle">후보 수정</h3><p>여기 적은 순위와 메모는 나만 볼 수 있습니다.</p></div><button type="button" class="close" data-draft-close aria-label="닫기">×</button></div>
+<label class="field"><span>이름 *</span><input id="draftEditName" required maxlength="20"></label>
+<label class="field"><span>우선순위 (1이 가장 먼저)</span><input id="draftEditRank" type="number" min="1" step="1" inputmode="numeric"></label>
+<fieldset class="role-fieldset"><legend>가능 포지션 (복수 선택)</legend><div id="draftEditRoles" class="role-picker"></div></fieldset>
+<label class="field"><span>주 포지션</span><select id="draftEditPrimary"></select></label>
+<label class="checkline gk-line"><input type="checkbox" id="draftEditGk"> GK 가능</label>
+<label class="field"><span>내 메모 (공식 보드로 넘어가지 않음)</span><input id="draftEditMemo" maxlength="200"></label>
+<div class="dlgactions"><button class="btn danger" type="button" id="draftEditDelete">후보 삭제</button><button class="btn primary" type="submit">저장하기</button></div></form></dialog>
+<dialog id="draftImport"><div class="dlgbody ocr-content"><div class="dlghead"><div><h3>공식 보드로 가져오기</h3><p>우리 팀이 뽑은 선수를 공식 선수 명단에 반영합니다.</p></div><button type="button" class="close" data-draft-close aria-label="닫기">×</button></div>
+<div id="draftImportBody"></div><p id="draftImportStatus" role="status"></p>
+<div class="dlgactions"><button class="btn" type="button" data-draft-close>취소</button><button class="btn primary" type="button" id="draftImportApply">공식 보드에 반영</button></div></div></dialog>
 <dialog id="picker"><div class="dlgbody"><div class="dlghead"><div><h3 id="pickerTitle">선수 배치</h3><p>선택한 포지션에 출전할 선수를 고르세요.</p></div><button class="close" id="closePicker" aria-label="닫기">×</button></div><label class="field"><span>이름 검색</span><input id="playerSearch" placeholder="선수 이름 검색" autocomplete="off"></label><div class="candidatewrap" id="candidateList"></div><div class="dlgactions"><button class="btn" id="removePosition">이 자리 비우기</button><button class="btn" id="cancelPicker">취소</button></div></div></dialog>
 <dialog id="editor"><form id="editorForm" class="dlgbody"><div class="dlghead"><div><h3 id="editorTitle">선수 추가</h3><p>가능 포지션을 복수 선택하고 주 포지션을 지정하세요.</p></div><button type="button" class="close" id="closeEditor" aria-label="닫기">×</button></div><label class="field"><span>선수 이름 *</span><input id="editName" required maxlength="20" placeholder="예: 선수01"></label><fieldset class="role-fieldset"><legend>가능 포지션 (복수 선택)</legend><div id="editRoleChoices" class="role-picker"></div></fieldset>
 <label class="field"><span>주 포지션 (선택한 포지션 중 우선)</span><select id="editPrimaryRole" class="role-select"><option value="">포지션을 먼저 선택하세요</option></select></label>
@@ -552,7 +613,7 @@
     s.score=cleanScore(s.score);
     if(s.match!==undefined && (!s.match || typeof s.match!=='object')) delete s.match;
     if(s.match){s.match={date:typeof s.match.date==='string'?s.match.date.slice(0,10):'',title:typeof s.match.title==='string'?s.match.title.slice(0,80):'자체전'};}
-    s.tab = ['lineup','tactics','roster','stats'].includes(s.tab)?s.tab:'lineup';
+    s.tab = ['lineup','tactics','roster','stats','draft'].includes(s.tab)?s.tab:'lineup';
     s.players.forEach(p=>{p.roles=cleanRoles(p.roles);p.gkEligible=typeof p.gkEligible==='boolean'?p.gkEligible:DEFAULT_GK.has(p.name);p.active=Boolean(p.active);});
     return s;
   }
@@ -632,6 +693,8 @@
       $('boardModeTitle').textContent='📅 지난 경기 · 열람 전용';
       $('boardModeDescription').textContent=window.HILFU_TEAM?.historyLabel?.()||'보관된 경기 기록입니다. 현재 공식 보드는 변경되지 않습니다.';
     }
+    $('draftTab').hidden=official;
+    window.HILFU_DRAFT?.refresh();
     document.body.classList.toggle('team-readonly',ro);
     renderLiveSync();
   }
@@ -649,6 +712,8 @@
   }
   window.HILFU_APP = {
     getData:syncedData,
+    ROLE_OPTIONS,esc,normalizeRole,cleanRoles,nameKey,selectTab,
+    readImageText:(file,onStatus)=>ocrImage(file,onStatus),
     createNewMatchData(date,title){
       const old=syncedData();
       return {
@@ -667,9 +732,9 @@
       if(dataMode==='team')return; // 개인 동기화가 공식 보드를 덮어쓰지 못하게 보호
       loadData(data);save(true);render();
     },
-    enterTeamData(data,editable=false){dataMode='team';teamCanEdit=Boolean(editable);loadData(data);render();},
+    enterTeamData(data,editable=false){dataMode='team';teamCanEdit=Boolean(editable);loadData(data);if(state.tab==='draft')selectTab('roster');else render();},
     setTeamEditable(editable){teamCanEdit=Boolean(editable);applyViewPermission();},
-    leaveTeamData(){dataMode='personal';teamCanEdit=false;try{state=normalize(JSON.parse(localStorage.getItem(KEY))||fresh());}catch{state=fresh();}lastRenderedDataSignature=JSON.stringify(syncedData());render();}
+    leaveTeamData(){const tab=state.tab;dataMode='personal';teamCanEdit=false;try{state=normalize(JSON.parse(localStorage.getItem(KEY))||fresh());}catch{state=fresh();}state.tab=tab;lastRenderedDataSignature=JSON.stringify(syncedData());render();}
   };
   // 열람 전용 UI에서 이벤트를 막습니다. 실제 수정 금지는 Firestore 보안 규칙으로 강제됩니다.
   const editTarget='[data-pos],[data-tpos],[data-edit],[data-pick],[data-active],[data-ocr-name],[data-opplabel],[data-tactic-tool]:not([data-tactic-tool="move"]),#formationSelect,#opponentFormationSelect,#autoBtn,#sampleBtn,#clearBtn,#resetPositionBtn,#resetTacticOwnBtn,#resetOpponentBtn,#lineupTacticNote,#undoArrowBtn,#clearArrowsBtn,#tacticArrows,#tacticMarkers,#tacticNote,#addPlayer,#openOcr,#importBtn,#importFile,#resetBtn,#editorForm,#applyAttendance';
@@ -711,7 +776,7 @@
   }
   const fit = rolePenalty;
   function removeFromLineups(id){for(const q of state.lineups)for(const key of Object.keys(q))if(q[key]===id)delete q[key];for(const t of state.tactics||[]){for(const key of Object.keys(t.ownPositions||{}))if((t.ownPositions[key]||{}).playerId===id)delete t.ownPositions[key];}}
-  function selectTab(tab){if(!['lineup','tactics','roster','stats'].includes(tab))return;state.tab=tab;
+  function selectTab(tab){if(!['lineup','tactics','roster','stats','draft'].includes(tab))return;if(tab==='draft'&&dataMode==='team')tab='roster';state.tab=tab;
     document.querySelectorAll('.tab').forEach(el=>el.setAttribute('aria-selected',String(el.dataset.tab===tab)));
     document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el.id==='view-'+tab));save();render();}
   function scoreSummary(){
@@ -1418,19 +1483,25 @@
     script.onerror=()=>reject(new Error('OCR 라이브러리에 접속할 수 없습니다. 인터넷 연결을 확인해 주세요.'));
     document.head.appendChild(script);
   });}
-  async function recognizeScreenshot(file){
-    $('ocrReadBtn').disabled=true;ocrStatus('한국어 OCR 구성요소 준비 중… (처음에는 다운로드가 필요합니다)');
+  async function ocrImage(file,onStatus){
+    onStatus('한국어 OCR 구성요소 준비 중… (처음에는 다운로드가 필요합니다)');
     let worker;
     try{
       const api=await loadTesseract();
       worker=await api.createWorker('kor+eng',1,{logger:m=>{
-        if(m.status==='recognizing text')ocrStatus(`글자 인식 중… ${Math.floor((m.progress||0)*100)}%`);
-        else if(m.status==='loading language traineddata')ocrStatus('한국어 모델 다운로드 중…');
+        if(m.status==='recognizing text')onStatus(`글자 인식 중… ${Math.floor((m.progress||0)*100)}%`);
+        else if(m.status==='loading language traineddata')onStatus('한국어 모델 다운로드 중…');
       }});
       const {data}=await worker.recognize(file);
-      showRecognition(data.text||'');ocrStatus('글자 인식 완료 · 이름 체크 결과를 확인하세요.');
+      return data.text||'';
+    }finally{if(worker)await worker.terminate().catch(()=>{});}
+  }
+  async function recognizeScreenshot(file){
+    $('ocrReadBtn').disabled=true;
+    try{
+      showRecognition(await ocrImage(file,ocrStatus));ocrStatus('글자 인식 완료 · 이름 체크 결과를 확인하세요.');
     }catch(err){ocrStatus('자동 인식 실패: '+err.message+' · 아래에 명단을 직접 입력해 분석할 수 있습니다.');
-    }finally{if(worker)await worker.terminate().catch(()=>{});$('ocrReadBtn').disabled=false;}
+    }finally{$('ocrReadBtn').disabled=false;}
   }
   document.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click',()=>selectTab(el.dataset.tab)));
   document.body.addEventListener('click',e=>{
@@ -1557,7 +1628,8 @@
   <p class="syncnote">공식 팀 보드는 로그인하지 않은 방문자도 열람할 수 있습니다. 감독·승인된 코치만 Google 로그인 후 수정할 수 있습니다. <b>Firebase 콘솔에서 공식 팀 보드 공개 읽기 규칙을 직접 게시해야 하며, GitHub 규칙 파일을 올리는 것만으로는 적용되지 않습니다.</b></p>
   <p class="syncnote">안전한 사용을 위해 초기 연결 전 <b>↓ 데이터 백업</b>을 권장합니다. Firebase 설정값은 웹 앱용 공개 설정이며 <b>서비스 계정 키·비밀번호·관리자 비밀키</b>는 절대로 웹페이지에 넣지 않습니다.</p>
 </div></dialog>
+<script src="draft.js?v=8.18"></script>
 <script src="firebase-config.js"></script>
-<script type="module" src="firebase-sync.js?v=8.16"></script>
+<script type="module" src="firebase-sync.js?v=8.18"></script>
 </body>
 </html>

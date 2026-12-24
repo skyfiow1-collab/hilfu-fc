@@ -1,4 +1,4 @@
-// HILFU FC v8.18 - 분기 드래프트 (개인 보드 전용)
+// HILFU FC v8.19 - 분기 드래프트 (개인 보드 전용)
 // 후보 명단·우선순위·메모·지명 결과는 hilfuStates/{내 UID} 문서의 draft 필드에만 저장합니다.
 // 보드 state에는 절대 넣지 않습니다. state는 공식 보드로 복사되어 누구나 읽을 수 있기 때문입니다.
 (() => {
@@ -12,7 +12,7 @@
   const PICK_LABEL={us:'우리 팀',them:'상대 팀'};
   const TOMBSTONE_MS=90*24*60*60*1000;
 
-  let uid=null,draft=empty(),cloudState='idle',editingId=null,pendingImport=null;
+  let uid=null,draft=empty(),cloudState='idle',editingId=null,pendingImport=null,drag=null,lastPickCount={us:0,them:0};
   const view={status:'all',group:'all',sort:'priority',search:''};
 
   function empty(){return {title:'',titleAt:0,entries:[]};}
@@ -157,15 +157,27 @@
     const tag=e.pick?`<span class="draft-tag ${e.pick}">${PICK_LABEL[e.pick]} ${no}번째</span>`:'';
     const info=e.birth?e.birth+'년생':'';
     const btn=side=>`<button type="button" class="draft-pick ${side}" data-draft-pick="${side}" data-id="${esc(e.id)}" aria-pressed="${e.pick===side}" aria-label="${esc(e.name)} ${PICK_LABEL[side]} 지명">${side==='us'?'우리':'상대'}</button>`;
-    const move=view.sort==='priority'&&!e.pick?`<span class="draft-move"><button type="button" data-draft-move="-1" data-id="${esc(e.id)}" aria-label="${esc(e.name)} 순위 올리기">▲</button><button type="button" data-draft-move="1" data-id="${esc(e.id)}" aria-label="${esc(e.name)} 순위 내리기">▼</button></span>`:'<span class="draft-move"></span>';
-    return `<li class="draft-row ${e.pick?'picked-'+e.pick:''}">${move}<button type="button" class="draft-main" data-draft-edit="${esc(e.id)}"><span class="draft-name"><i>${rank}</i><b>${esc(e.name)}</b>${tag}</span><span class="draft-sub">${e.roles.map((r,i)=>`<span class="chip ${i?'':'primary-role'}">${r}</span>`).join('')}${e.gk?'<span class="chip">GK</span>':''}${!e.roles.length&&!e.gk?'<span class="chip outline">포지션 미입력</span>':''}<small>${esc(info)}</small></span>${e.memo?`<small class="draft-memo">${esc(e.memo)}</small>`:''}</button><span class="draft-picks">${btn('us')}${btn('them')}</span></li>`;
+    const move=view.sort==='priority'&&!e.pick?`<button type="button" class="draft-handle" data-draft-drag="${esc(e.id)}" aria-label="${esc(e.name)} 순위 옮기기 · 끌거나 위아래 화살표 키">⠿</button>`:'<span class="draft-handle-gap"></span>';
+    return `<li class="draft-row ${e.pick?'picked-'+e.pick:''}" data-row="${esc(e.id)}">${move}<button type="button" class="draft-main" data-draft-edit="${esc(e.id)}"><span class="draft-name"><i>${rank}</i><b>${esc(e.name)}</b>${tag}</span><span class="draft-sub">${e.roles.map((r,i)=>`<span class="chip ${i?'':'primary-role'}">${r}</span>`).join('')}${e.gk?'<span class="chip">GK</span>':''}${!e.roles.length&&!e.gk?'<span class="chip outline">포지션 미입력</span>':''}<small>${esc(info)}</small></span>${e.memo?`<small class="draft-memo">${esc(e.memo)}</small>`:''}</button><span class="draft-picks">${btn('us')}${btn('them')}</span></li>`;
+  }
+  // 드래프트 중 항상 보이는 요약: 지명 순서대로 이름과 주 포지션만 표시합니다.
+  function renderBoard(){
+    for(const side of ['us','them']){
+      const list=picked(side),box=$(side==='us'?'draftBoardUs':'draftBoardThem');
+      $(side==='us'?'draftBoardUsCount':'draftBoardThemCount').textContent=list.length;
+      box.innerHTML=list.map(e=>`<li><b>${esc(e.name)}</b><small>${primary(e)||'–'}</small></li>`).join('')||'<li class="none">아직 없음</li>';
+      if(list.length>lastPickCount[side])box.scrollTop=box.scrollHeight;
+      lastPickCount[side]=list.length;
+    }
   }
   function render(){
+    if(drag){drag.stale=true;return;} // 끄는 동안 다른 기기 변경이 와도 목록을 다시 그리지 않습니다.
     $('draftSignedOut').hidden=Boolean(uid);$('draftBody').hidden=!uid;
     refreshOfficialButton();
     if(!uid)return;
     const all=live(),ranks=new Map(all.map((e,i)=>[e.id,i+1])),numbers=new Map();
     for(const side of ['us','them'])picked(side).forEach((e,i)=>numbers.set(e.id,i+1));
+    renderBoard();
     if(document.activeElement!==$('draftTitle'))$('draftTitle').value=draft.title;
     const count={all:all.length,open:all.filter(e=>!e.pick).length,us:picked('us').length,them:picked('them').length};
     document.querySelectorAll('[data-draft-status]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.draftStatus===view.status));b.querySelector('b').textContent=count[b.dataset.draftStatus];});
@@ -284,15 +296,63 @@
       const pick=e.pick===t.dataset.draftPick?'':t.dataset.draftPick;
       touch(e,{pick,pickedAt:pick?Date.now():0});
       say(pick?`${e.name} → ${PICK_LABEL[pick]} 지명 (같은 버튼을 다시 누르면 취소)`:`${e.name} 지명 취소`);commit();
-    }else if(t.dataset.draftMove){
-      // 화면에 보이는 바로 위·아래 후보를 건너뛰도록 옮깁니다.
-      const shown=[...document.querySelectorAll('[data-draft-move="1"]')].map(x=>x.dataset.id),target=shown[shown.indexOf(t.dataset.id)+Number(t.dataset.draftMove)];
-      if(!target)return;
-      const id=t.dataset.id,dir=t.dataset.draftMove;
-      moveTo(byId(id),live().findIndex(e=>e.id===target)+1);commit();
-      [...document.querySelectorAll(`[data-draft-move="${dir}"]`)].find(x=>x.dataset.id===id)?.focus();
     }
   });
+
+  // --- 끌어서 순위 옮기기 ---
+  // 손잡이에서만 시작하므로 목록의 다른 곳을 밀면 평소처럼 스크롤됩니다.
+  // 끌리는 줄은 DOM에서 떼지 않고 이웃 줄을 옮겨 터치 추적이 끊기지 않게 합니다.
+  const listEl=$('draftList');
+  const openRow=el=>el?.querySelector?.('[data-draft-drag]')?el:null;
+  function placeAround(row){
+    // 화면에 보이는 이웃 기준으로 실제 순위를 정합니다. 필터로 가려진 후보의 순서는 유지됩니다.
+    const e=byId(row.dataset.row);if(!e)return;
+    const next=openRow(row.nextElementSibling),prev=openRow(row.previousElementSibling),others=live().filter(x=>x.id!==e.id);
+    const rankOf=el=>others.findIndex(x=>x.id===el.dataset.row);
+    if(prev&&rankOf(prev)>=0)moveTo(e,rankOf(prev)+2);
+    else if(next&&rankOf(next)>=0)moveTo(e,rankOf(next)+1);
+  }
+  function followFinger(){
+    const {row,y}=drag,mid=el=>{const b=el.getBoundingClientRect();return b.top+b.height/2;};
+    let el;
+    while((el=openRow(row.nextElementSibling))&&y>mid(el)){row.before(el);drag.moved=true;}
+    while((el=openRow(row.previousElementSibling))&&y<mid(el)){row.after(el);drag.moved=true;}
+  }
+  function autoScroll(){
+    if(!drag)return;
+    const top=$('draftBoard').getBoundingClientRect().bottom+45,bottom=innerHeight-70,y=drag.y;
+    const speed=y<top?-Math.min(14,(top-y)/5+2):y>bottom?Math.min(14,(y-bottom)/5+2):0;
+    if(speed){window.scrollBy({top:speed,behavior:'instant'});followFinger();}
+    drag.frame=requestAnimationFrame(autoScroll);
+  }
+  listEl.addEventListener('pointerdown',ev=>{
+    const handle=ev.target.closest('[data-draft-drag]');if(!handle||drag||ev.button)return;
+    ev.preventDefault();
+    const row=handle.closest('.draft-row');
+    drag={id:ev.pointerId,row,y:ev.clientY,moved:false,stale:false};
+    row.classList.add('dragging');listEl.setPointerCapture(ev.pointerId);
+    drag.frame=requestAnimationFrame(autoScroll);
+  });
+  listEl.addEventListener('pointermove',ev=>{if(drag?.id===ev.pointerId){drag.y=ev.clientY;followFinger();}});
+  function endDrag(ev){
+    if(drag?.id!==ev.pointerId)return;
+    const {row,moved,stale,frame}=drag;cancelAnimationFrame(frame);drag=null;row.classList.remove('dragging');
+    if(moved){placeAround(row);const e=byId(row.dataset.row);if(e)say(`${e.name} → ${live().indexOf(e)+1}순위`);commit();}
+    else if(stale)render();
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])listEl.addEventListener(type,endDrag);
+  listEl.addEventListener('keydown',ev=>{
+    const handle=ev.target.closest('[data-draft-drag]');if(!handle||drag||!['ArrowUp','ArrowDown'].includes(ev.key))return;
+    ev.preventDefault();
+    const row=handle.closest('.draft-row'),el=openRow(ev.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling);if(!el)return;
+    if(ev.key==='ArrowUp')row.after(el);else row.before(el);
+    placeAround(row);commit();
+    [...listEl.querySelectorAll('[data-draft-drag]')].find(x=>x.dataset.draftDrag===row.dataset.row)?.focus();
+  });
+  $('draftBoardToggle').onclick=()=>{
+    const folded=$('draftBoard').classList.toggle('folded');
+    $('draftBoardToggle').textContent=folded?'펼치기':'접기';$('draftBoardToggle').setAttribute('aria-expanded',String(!folded));
+  };
   $('draftSort').onchange=e=>{view.sort=e.target.value;render();};
   $('draftSearch').oninput=e=>{view.search=e.target.value;render();};
   $('draftTitle').onchange=e=>{draft.title=e.target.value.trim().slice(0,40);draft.titleAt=Date.now();commit();};
@@ -331,6 +391,7 @@
 
   window.HILFU_DRAFT={
     setUser(next){
+      drag=null;lastPickCount={us:0,them:0};
       uid=next||null;draft=empty();cloudState='idle';
       if(uid)try{draft=clean(JSON.parse(localStorage.getItem(storeKey(uid))));}catch{}
       for(const id of ['draftEditor','draftPasteDialog','draftImport'])if($(id).open)$(id).close();

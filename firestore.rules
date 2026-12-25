@@ -114,6 +114,23 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // v8.22 공동 드래프트: 감독과 승인된 코치만 읽고 고칠 수 있습니다.
+    match /hilfuDrafts/{teamId} {
+      function draftOwner() {
+        return request.auth != null
+          && get(/databases/$(database)/documents/hilfuTeams/official).data.ownerUid == request.auth.uid;
+      }
+      function draftCoach() {
+        return request.auth != null
+          && request.auth.token.email_verified == true
+          && request.auth.token.email in get(/databases/$(database)/documents/hilfuTeamAccess/official).data.editorEmails;
+      }
+      allow get: if teamId == 'official' && (draftOwner() || draftCoach());
+      allow create, update: if teamId == 'official' && (draftOwner() || draftCoach())
+        && request.resource.data.keys().hasOnly(['draft', 'updatedAt'])
+        && request.resource.data.draft is map;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

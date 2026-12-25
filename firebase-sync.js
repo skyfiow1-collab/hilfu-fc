@@ -1,4 +1,4 @@
-// HILFU FC v8.18 - 분기 드래프트 개인 저장·공식 명단 반영 · v8.17 지난 경기 삭제(감독 전용) · v8.15 공개 열람, 수동 복사 시 백업 생략, 공식 일반 수정 백업 및 경기 이력 유지
+// HILFU FC v8.22 - 감독·코치 공동 드래프트 · v8.18 분기 드래프트 개인 저장·공식 명단 반영 · v8.17 지난 경기 삭제(감독 전용) · v8.15 공개 열람, 수동 복사 시 백업 생략, 공식 일반 수정 백업 및 경기 이력 유지
 // Firebase 프로젝트의 공개 web config는 firebase-config.js에 있습니다.
 const $ = id => document.getElementById(id);
 const d = $('syncDialog');
@@ -171,37 +171,91 @@ function startPersonalSync(){
   docRef=firestoreFns.doc(db,'hilfuStates',currentUser.uid);
   unsub=firestoreFns.onSnapshot(docRef,processSnapshot,error=>setStatus('개인 동기화 실패: '+error.message,'warn'));
 }
-// === v8.18 분기 드래프트 ===
-// hilfuStates/{내 UID}의 draft 필드에 저장하므로 기존 규칙대로 본인만 읽고 쓸 수 있습니다.
-let draftUnsub=null,draftTimer=null,draftRunning=false,draftUid=null;
+// === v8.22 분기 드래프트 ===
+// 감독과 승인된 코치는 hilfuDrafts/official을 함께 고치고, 그 밖의 계정은 자기 개인 문서의 draft 필드를 씁니다.
+// 권한은 Firestore 규칙이 검사합니다. 여기의 확인은 어느 문서를 열지 고르기 위한 것입니다.
+let draftUnsub=null,draftTimer=null,draftRunning=false,draftUid=null,draftRef=null,draftSession=0;
+const isDenied=error=>error?.code==='permission-denied'||/insufficient permissions/i.test(error?.message||'');
+async function findDraftRole(user){
+  const team=await firestoreFns.getDoc(firestoreFns.doc(db,'hilfuTeams','official'));
+  if(team.data()?.ownerUid===user.uid)return 'owner';
+  if(!user.emailVerified)return null;
+  try{
+    const acl=await firestoreFns.getDoc(firestoreFns.doc(db,'hilfuTeamAccess','official'));
+    return (acl.data()?.editorEmails||[]).includes((user.email||'').toLowerCase())?'coach':null;
+  }catch(error){if(isDenied(error))return null;throw error;}
+}
+function stopDraft(){
+  draftSession++;clearTimeout(draftTimer);draftRef=null;
+  if(draftUnsub){draftUnsub();draftUnsub=null;}
+}
 function startDraftSync(user){
   if(draftUid===(user?.uid||null))return;
-  if(draftUnsub){draftUnsub();draftUnsub=null;}
-  clearTimeout(draftTimer);draftUid=user?.uid||null;
-  window.HILFU_DRAFT?.setUser(draftUid);
-  if(!draftUid||!window.HILFU_DRAFT)return;
-  draftUnsub=firestoreFns.onSnapshot(firestoreFns.doc(db,'hilfuStates',draftUid),snap=>{
-    if(snap.metadata.hasPendingWrites||snap.metadata.fromCache)return;
+  stopDraft();draftUid=user?.uid||null;
+  window.HILFU_DRAFT?.setUser(null);
+  if(user&&window.HILFU_DRAFT)connectDraft(user);
+}
+async function connectDraft(user){
+  stopDraft();const session=draftSession,current=()=>session===draftSession;
+  const personal=firestoreFns.doc(db,'hilfuStates',user.uid),team=firestoreFns.doc(db,'hilfuDrafts','official');
+  try{
+    const role=await findDraftRole(user);if(!current())return;
+    if(!role){window.HILFU_DRAFT.forgetTeam(user.uid);openDraft(user,personal,'personal','');return;}
+    try{
+      const snap=await firestoreFns.getDoc(team);if(!current())return;
+      // 코치가 먼저 빈 문서를 만들면 감독의 기존 드래프트가 옮겨지지 않으므로 감독이 처음 열 때까지 기다립니다.
+      if(!snap.exists()&&role==='coach'){openDraft(user,personal,'personal','감독이 드래프트를 한 번 열면 팀 드래프트가 시작됩니다. 그 뒤 새로고침하세요. 지금 보이는 것은 내 개인 드래프트입니다.');return;}
+      let previous=null;
+      if(!snap.exists()&&role==='owner'){previous=(await firestoreFns.getDoc(personal)).data()?.draft;if(!current())return;}
+      openDraft(user,team,'team','',previous);
+    }catch(error){
+      if(!isDenied(error))throw error;
+      if(current())openDraft(user,personal,'personal',role==='owner'
+        ?'아직 코치와 함께 쓸 수 없습니다. Firebase 콘솔에 공동 드래프트 규칙(v8.22)을 게시한 뒤 새로고침하세요. 지금은 나만 보는 드래프트입니다.'
+        :'감독이 Firebase에 공동 드래프트 규칙(v8.22)을 게시하면 팀 드래프트가 여기에 열립니다. 지금 보이는 것은 내 개인 드래프트입니다.');
+    }
+  }catch(error){
+    if(!current())return;
+    console.warn('드래프트 연결 실패',error);
+    // 신호가 약한 운동장에서도 이 기기에 남은 사본으로 이어서 쓰고, 연결되면 합칩니다.
+    window.HILFU_DRAFT.setUser(user.uid,window.HILFU_DRAFT.cachedScope(user.uid));window.HILFU_DRAFT.setCloudState('error');
+    draftTimer=setTimeout(()=>{if(current())connectDraft(user);},5000);
+  }
+}
+function openDraft(user,ref,scope,notice,previous){
+  const session=draftSession;draftRef=ref;
+  window.HILFU_DRAFT.setUser(user.uid,scope,notice);
+  if(previous)window.HILFU_DRAFT.seed(previous);
+  draftUnsub=firestoreFns.onSnapshot(ref,snap=>{
+    if(session!==draftSession||snap.metadata.hasPendingWrites||snap.metadata.fromCache)return;
     if(window.HILFU_DRAFT.receive(snap.data()?.draft))scheduleDraft(300);
-  },()=>window.HILFU_DRAFT.setCloudState('error'));
+  },error=>{
+    if(session!==draftSession)return;
+    if(scope==='team'&&isDenied(error)){window.HILFU_DRAFT.setUser(null);connectDraft(user);}
+    else window.HILFU_DRAFT.setCloudState('error');
+  });
 }
 function scheduleDraft(wait){clearTimeout(draftTimer);draftTimer=setTimeout(flushDraft,wait);}
 async function flushDraft(){
-  if(!draftUid)return;
+  if(!draftRef)return;
   if(draftRunning){scheduleDraft(500);return;}
-  draftRunning=true;const uid=draftUid,ref=firestoreFns.doc(db,'hilfuStates',uid);
+  draftRunning=true;const session=draftSession,ref=draftRef,team=window.HILFU_DRAFT.isTeam();
   try{
+    // 서버의 최신 내용을 읽어 합친 뒤 저장하므로 동시에 고쳐도 서로의 변경이 남습니다.
     const saved=await firestoreFns.runTransaction(db,async tx=>{
-      const snap=await tx.get(ref),merged=window.HILFU_DRAFT.mergeWith(snap.data()?.draft);
-      if(snap.exists())tx.update(ref,{draft:merged});else tx.set(ref,{draft:merged});
-      return merged;
+      const snap=await tx.get(ref);
+      if(session!==draftSession)throw Error('드래프트 문서가 바뀌었습니다.');
+      const draft=window.HILFU_DRAFT.mergeWith(snap.data()?.draft);
+      const data=team?{draft,updatedAt:firestoreFns.serverTimestamp()}:{draft};
+      if(snap.exists())tx.update(ref,data);else tx.set(ref,data);
+      return draft;
     });
-    if(uid===draftUid&&window.HILFU_DRAFT.receive(saved))scheduleDraft(300);
+    if(session===draftSession&&window.HILFU_DRAFT.receive(saved))scheduleDraft(300);
   }catch(error){
-    if(uid===draftUid){console.warn('드래프트 저장 실패',error);window.HILFU_DRAFT.setCloudState('error');scheduleDraft(5000);}
+    if(session===draftSession){console.warn('드래프트 저장 실패',error);window.HILFU_DRAFT.setCloudState('error');scheduleDraft(5000);}
   }finally{draftRunning=false;}
 }
-window.HILFU_DRAFT_CLOUD={changed(){if(!draftUid)return;window.HILFU_DRAFT.setCloudState('saving');scheduleDraft(700);}};
+window.HILFU_DRAFT_CLOUD={changed(){if(!draftRef)return;window.HILFU_DRAFT.setCloudState('saving');scheduleDraft(500);}};
 function pausePersonal(){personalPaused=true;resetSession();}
 function resumePersonal(){personalPaused=false;startPersonalSync();}
 $('cloudBtn').onclick=()=>d.showModal();

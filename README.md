@@ -1,3 +1,35 @@
+# HILFU FC v8.22 — 감독·코치 공동 드래프트
+
+- 감독과 승인된 코치가 **같은 드래프트**를 실시간으로 함께 보고 고칩니다. 후보·메모·출생연도·우선순위·지명이 모두 공유됩니다.
+- 권한 있는 계정은 개인 보드와 공식 보드 양쪽에서 **🎯 드래프트** 탭을 볼 수 있습니다. 로그인하지 않았거나 권한이 없으면 볼 수 없습니다.
+- **동시 편집:** 저장할 때마다 서버의 최신 내용과 합칩니다. 다른 선수를 고치면 모두 남고, 같은 선수라도 정보·순위·지명은 따로 합쳐집니다. 같은 칸을 함께 고치면 나중 것이 남습니다.
+- 감독이 지금까지 만든 드래프트는 처음 열 때 공동 문서로 옮겨집니다. 코치가 개인적으로 만든 드래프트는 합치지 않습니다.
+- 공동 문서는 `hilfuDrafts/official`입니다. 공식 보드에는 지금처럼 이름·포지션·GK 가능 여부만 올라갑니다.
+
+## Firestore 보안 규칙 추가 (필수)
+Firebase 콘솔의 현재 규칙에서 `match /{document=**}` 줄 **바로 위에** 아래 블록만 끼워 넣고 게시합니다. 저장소의 규칙 파일 전체를 붙여넣지 마세요. 감독 UID 자리가 비어 있어 감독의 수정 권한이 막힐 수 있습니다. 게시 전에는 감독의 드래프트가 지금처럼 개인 문서에 저장됩니다.
+
+```
+    // v8.22 공동 드래프트: 감독과 승인된 코치만 읽고 고칠 수 있습니다.
+    match /hilfuDrafts/{teamId} {
+      function draftOwner() {
+        return request.auth != null
+          && get(/databases/$(database)/documents/hilfuTeams/official).data.ownerUid == request.auth.uid;
+      }
+      function draftCoach() {
+        return request.auth != null
+          && request.auth.token.email_verified == true
+          && request.auth.token.email in get(/databases/$(database)/documents/hilfuTeamAccess/official).data.editorEmails;
+      }
+      allow get: if teamId == 'official' && (draftOwner() || draftCoach());
+      allow create, update: if teamId == 'official' && (draftOwner() || draftCoach())
+        && request.resource.data.keys().hasOnly(['draft', 'updatedAt'])
+        && request.resource.data.draft is map;
+    }
+```
+
+---
+
 # HILFU FC v8.21 — 꾹 눌러 끌기 오류 수정
 
 - 끌고 있는 줄이 후보 목록의 맨 위·맨 아래를 벗어나지 않습니다. 이전에는 목록 꼭대기에서도 화면이 계속 위로 올라갔습니다.

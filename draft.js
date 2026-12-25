@@ -1,30 +1,38 @@
-// HILFU FC v8.21 - 분기 드래프트 (개인 보드 전용)
-// 후보 명단·우선순위·메모·지명 결과는 hilfuStates/{내 UID} 문서의 draft 필드에만 저장합니다.
+// HILFU FC v8.22 - 분기 드래프트 (감독·승인된 코치 공동 편집)
+// 권한 있는 계정은 hilfuDrafts/official 한 문서를 함께 쓰고, 그 밖의 계정은 hilfuStates/{내 UID}의 draft에 혼자 씁니다.
 // 보드 state에는 절대 넣지 않습니다. state는 공식 보드로 복사되어 누구나 읽을 수 있기 때문입니다.
 (() => {
   'use strict';
   const APP=window.HILFU_APP,{ROLE_OPTIONS,esc,normalizeRole,cleanRoles,nameKey}=APP;
   const $=id=>document.getElementById(id);
-  const storeKey=uid=>'hilfu-fc-draft-v1-'+uid;
+  const storeKey=(uid,scope)=>'hilfu-fc-draft-v1-'+(scope==='team'?'team-':'')+uid;
   const GROUPS={GK:['GK'],DF:['CB','LB','RB'],MF:['CDM','CM','CAM','LM','RM'],FW:['CF','LW','RW']};
   const GROUP_LABEL={GK:'GK',DF:'수비',MF:'미드',FW:'공격'};
   const POSITION_ORDER=['CB','LB','RB','CDM','CM','CAM','LM','RM','LW','RW','CF','GK',''];
   const PICK_LABEL={us:'우리 팀',them:'상대 팀'};
-  const TOMBSTONE_MS=90*24*60*60*1000;
+  const TOMBSTONE_MS=400*24*60*60*1000;
 
-  let uid=null,draft=empty(),cloudState='idle',editingId=null,pendingImport=null,drag=null,lastPickCount={us:0,them:0};
+  let uid=null,scope='personal',notice='',draft=empty(),cloudState='idle',editingId=null,pendingImport=null,drag=null,lastPickCount={us:0,them:0};
   const view={status:'all',group:'all',sort:'priority',search:''};
 
   function empty(){return {title:'',titleAt:0,entries:[]};}
-  // 후보마다 마지막 수정 시각(t)을 두고 최신 쪽을 채택하므로 휴대폰과 PC에서 함께 수정해도 합쳐집니다.
+  // 후보마다 수정 시각을 정보(t)·순위(ot)·지명(pt)으로 나눠 두고 각각 최신 쪽을 채택합니다.
+  // 한 코치가 순위를 옮기는 동안 다른 코치가 같은 선수를 지명해도 둘 다 남습니다.
+  const stamp=e=>Math.max(e.t,e.ot||0,e.pt||0);
   function cleanEntry(e){
     if(!e||typeof e.id!=='string')return null;
-    if(e.deleted)return {id:e.id,t:Number(e.t)||0,deleted:true};
+    const t=Number(e.t)||0;
+    if(e.deleted)return {id:e.id,t,deleted:true};
     if(typeof e.name!=='string'||!e.name.trim())return null;
     const pick=e.pick==='us'||e.pick==='them'?e.pick:'';
-    return {id:e.id,t:Number(e.t)||0,name:e.name.trim().slice(0,20),roles:cleanRoles(e.roles),gk:Boolean(e.gk),
+    return {id:e.id,t,ot:Number(e.ot)||t,pt:Number(e.pt)||t,name:e.name.trim().slice(0,20),roles:cleanRoles(e.roles),gk:Boolean(e.gk),
       memo:String(e.memo||'').slice(0,200),birth:/^\d{2}$/.test(e.birth)?e.birth:'',
       ord:Number.isFinite(e.ord)?e.ord:0,pick,pickedAt:pick?Number(e.pickedAt)||0:0};
+  }
+  function combine(a,b){
+    if(a.deleted||b.deleted)return stamp(b)>stamp(a)?b:a;
+    const info=b.t>a.t?b:a,rank=b.ot>a.ot?b:a,pick=b.pt>a.pt?b:a;
+    return {...info,ot:rank.ot,pt:pick.pt,ord:rank.ord,pick:pick.pick,pickedAt:pick.pickedAt};
   }
   function clean(raw){
     const out=empty();if(!raw||typeof raw!=='object')return out;
@@ -35,7 +43,7 @@
   function merge(a,b){
     const out=empty(),map=new Map();
     const newer=b.titleAt>a.titleAt?b:a;out.title=newer.title;out.titleAt=newer.titleAt;
-    for(const e of [...a.entries,...b.entries]){const old=map.get(e.id);if(!old||e.t>old.t)map.set(e.id,e);}
+    for(const e of [...a.entries,...b.entries]){const old=map.get(e.id);map.set(e.id,old?combine(old,e):e);}
     const cutoff=Date.now()-TOMBSTONE_MS;
     out.entries=[...map.values()].filter(e=>!e.deleted||e.t>cutoff).sort((x,y)=>x.id<y.id?-1:1);
     return out;
@@ -46,12 +54,21 @@
   const picked=side=>live().filter(e=>e.pick===side).sort((a,b)=>a.pickedAt-b.pickedAt);
   const newId=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
+  const teamText=text=>scope==='team'?text:'';
   function persist(){
     if(!uid)return;
-    try{localStorage.setItem(storeKey(uid),JSON.stringify(draft));}catch(e){console.warn('드래프트 기기 저장 불가',e);}
+    try{localStorage.setItem(storeKey(uid,scope),JSON.stringify(draft));}catch(e){console.warn('드래프트 기기 저장 불가',e);}
   }
   function commit(){persist();render();window.HILFU_DRAFT_CLOUD?.changed();}
-  function touch(e,changes){Object.assign(e,changes,{t:Math.max(Date.now(),e.t+1)});}
+  // 다른 기기 시계가 빨라도 나중에 한 수정이 이기도록 이미 본 시각보다 항상 뒤로 찍습니다.
+  function touch(e,changes){
+    const at=Math.max(Date.now(),stamp(e)+1),keys=Object.keys(changes);
+    Object.assign(e,changes);
+    if(keys.includes('ord'))e.ot=at;
+    if(keys.includes('pick'))e.pt=at;
+    if(keys.some(k=>!['ord','pick','pickedAt'].includes(k)))e.t=at;
+  }
+  const tombstone=e=>({id:e.id,t:Math.max(Date.now(),stamp(e)+1),deleted:true});
   function moveTo(e,rank){
     const others=live().filter(x=>x.id!==e.id),i=Math.max(0,Math.min(others.length,rank-1));
     const before=others[i-1]?.ord,after=others[i]?.ord;
@@ -208,8 +225,9 @@
     $('draftExportBtn').disabled=!us.length;
     $('draftClearPicks').disabled=!(count.us+count.them);
     $('draftClearAll').disabled=!all.length;
-    const cloud={idle:'클라우드 확인 중…',saving:'저장 중…',saved:'내 계정에 저장됨',error:'이 기기에만 저장됨 · 연결되면 다시 저장합니다'}[cloudState];
-    $('draftSync').textContent='🔒 나만 볼 수 있음 · '+cloud;
+    const cloud={idle:'클라우드 확인 중…',saving:'저장 중…',saved:scope==='team'?'모두에게 저장됨':'내 계정에 저장됨',error:'이 기기에만 저장됨 · 연결되면 다시 저장합니다'}[cloudState];
+    $('draftSync').textContent=(scope==='team'?'👥 감독·코치 공동 편집 · ':'🔒 나만 볼 수 있음 · ')+cloud;
+    $('draftNotice').textContent=notice;
   }
   function refreshOfficialButton(){
     const n=picked('us').length,show=APP.isTeamEditor()&&!window.HILFU_TEAM?.isHistoryMode?.()&&Boolean(uid)&&n>0;
@@ -225,7 +243,8 @@
     $('draftEditGk').checked=Boolean(e?.gk);
     $('draftEditRank').value=e?live().findIndex(x=>x.id===e.id)+1:live().length+1;
     $('draftEditRoles').innerHTML=ROLE_OPTIONS.map(r=>`<label class="role-option"><input type="checkbox" value="${r}" ${e?.roles.includes(r)?'checked':''}><span>${r}</span></label>`).join('');
-    fillPrimary(e?.roles[0]);$('draftEditDelete').hidden=!e;$('draftEditor').showModal();
+    fillPrimary(e?.roles[0]);editBase=e?{...formValues(),rank:$('draftEditRank').value}:null;
+    $('draftEditDelete').hidden=!e;$('draftEditor').showModal();
   }
   const checkedRoles=()=>[...$('draftEditRoles').querySelectorAll('input:checked')].map(x=>x.value);
   function fillPrimary(preferred){
@@ -233,18 +252,26 @@
     sel.innerHTML=selected.length?selected.map(r=>`<option>${r}</option>`).join(''):'<option value="">가능 포지션을 먼저 선택하세요</option>';
     sel.value=selected.includes(old)?old:selected[0]||'';sel.disabled=!selected.length;
   }
+  let editBase=null;
+  function formValues(){
+    const first=$('draftEditPrimary').value;
+    return {name:$('draftEditName').value.trim(),roles:first?[first,...checkedRoles().filter(r=>r!==first)]:[],gk:$('draftEditGk').checked,memo:$('draftEditMemo').value.trim()};
+  }
   function saveEntry(ev){
     ev.preventDefault();
     const name=$('draftEditName').value.trim();if(!name)return;
     if(live().some(e=>e.id!==editingId&&nameKey(e.name)===nameKey(name))){alert('이미 후보에 있는 이름입니다. 동명이인은 이름 뒤에 숫자를 붙여 구분하세요.');return;}
-    const first=$('draftEditPrimary').value,roles=first?[first,...checkedRoles().filter(r=>r!==first)]:[];
-    const values={name,roles,gk:$('draftEditGk').checked,memo:$('draftEditMemo').value.trim()};
+    const values=formValues();
     let e=editingId?byId(editingId):null;
     if(editingId&&!e){alert('다른 기기에서 삭제된 후보입니다.');$('draftEditor').close();return;}
-    if(e)touch(e,values);
+    if(e){
+      // 창을 연 동안 다른 코치가 고친 칸을 되돌리지 않도록 내가 바꾼 칸만 저장합니다.
+      const changed=Object.fromEntries(Object.entries(values).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(editBase[k])));
+      if(Object.keys(changed).length)touch(e,changed);
+    }
     else{e=cleanEntry({...values,id:newId(),t:Date.now(),ord:Math.max(0,...live().map(x=>x.ord))+1});draft.entries.push(e);}
     const rank=Math.round(Number($('draftEditRank').value));
-    if(rank>=1&&rank!==live().findIndex(x=>x.id===e.id)+1)moveTo(e,rank);
+    if((!editBase||$('draftEditRank').value!==editBase.rank)&&rank>=1&&rank!==live().findIndex(x=>x.id===e.id)+1)moveTo(e,rank);
     commit();$('draftEditor').close();
   }
 
@@ -274,7 +301,7 @@
       const names=list=>list.map(p=>esc(p.name)).join(', ')||'없음';
       $('draftImportBody').innerHTML=`<p><b>새로 추가 ${plan.add.length}명</b><br>${names(plan.add)}</p><p><b>그대로 유지 ${plan.keep.length}명</b><br>${names(plan.keep)}</p>`+
         (plan.others.length?`<p><b>이번에 뽑지 않은 기존 선수 ${plan.others.length}명</b><br>체크한 선수는 공식 명단과 현재 라인업에서 빠집니다.</p><div class="ocr-grid">${plan.others.map(p=>`<label class="ocr-name"><input type="checkbox" data-draft-remove value="${esc(p.id)}" ${isGuest(p.name)?'':'checked'}><span>${esc(p.name)}</span></label>`).join('')}</div>`:'')+
-        '<p class="ocr-guidance">공식 보드에는 이름·포지션·GK 가능 여부만 올라갑니다. 우선순위, 내 메모, 출생연도, 상대 팀 지명은 올라가지 않습니다. 새 선수는 미참석으로 들어갑니다. 현재 경기 라인업을 기록으로 남기려면 먼저 공식 보드에서 ‘＋ 새 경기’로 보관하세요.</p>';
+        '<p class="ocr-guidance">공식 보드에는 이름·포지션·GK 가능 여부만 올라갑니다. 우선순위, 메모, 출생연도, 상대 팀 지명은 올라가지 않습니다. 새 선수는 미참석으로 들어갑니다. 현재 경기 라인업을 기록으로 남기려면 먼저 공식 보드에서 ‘＋ 새 경기’로 보관하세요.</p>';
       $('draftImportApply').disabled=false;
     }catch(error){$('draftImportBody').innerHTML='';$('draftImportStatus').textContent=error.message;}
   }
@@ -363,7 +390,7 @@
     if(!row||drag||ev.button||ev.target.closest('.draft-pick'))return;
     ignoreClickUntil=0;
     // 흐르던 스크롤을 멈추려고 댄 손가락은 끌기도, 수정 창 열기도 하지 않습니다.
-    if(Date.now()-lastScrollAt<150){ignoreClickUntil=Date.now()+1500;return;}
+    if(ev.pointerType==='touch'&&Date.now()-lastScrollAt<150){ignoreClickUntil=Date.now()+1500;return;}
     drag={id:ev.pointerId,row,x:ev.clientX,y:ev.clientY,startY:ev.clientY,lifted:false,moved:false,stale:false};
     getSelection()?.removeAllRanges();
     drag.timer=setTimeout(lift,HOLD_MS);
@@ -419,7 +446,7 @@
   };
   $('draftSort').onchange=e=>{view.sort=e.target.value;render();};
   $('draftSearch').oninput=e=>{view.search=e.target.value;render();};
-  $('draftTitle').onchange=e=>{draft.title=e.target.value.trim().slice(0,40);draft.titleAt=Date.now();commit();};
+  $('draftTitle').onchange=e=>{draft.title=e.target.value.trim().slice(0,40);draft.titleAt=Math.max(Date.now(),draft.titleAt+1);commit();};
   $('draftAddOne').onclick=()=>openEntry(null);
   $('draftAddMany').onclick=()=>{$('draftPaste').value='';previewPaste();$('draftPasteDialog').showModal();};
   $('draftPaste').oninput=previewPaste;
@@ -435,18 +462,18 @@
     finally{button.disabled=false;}
   };
   $('draftClearPicks').onclick=()=>{
-    if(!confirm('우리 팀·상대 팀 지명을 모두 취소하고 새 드래프트를 준비할까요? 후보와 우선순위는 그대로 남습니다.'))return;
+    if(!confirm('우리 팀·상대 팀 지명을 모두 취소하고 새 드래프트를 준비할까요? 후보와 우선순위는 그대로 남습니다.'+teamText(' 감독·코치 모두의 화면에 반영됩니다.')))return;
     live().filter(e=>e.pick).forEach(e=>touch(e,{pick:'',pickedAt:0}));say('지명을 초기화했습니다.');commit();
   };
   $('draftClearAll').onclick=()=>{
-    if(!confirm(`후보 ${live().length}명을 우선순위·메모까지 모두 삭제할까요? 되돌릴 수 없습니다.`))return;
-    const t=Date.now();draft.entries=draft.entries.map(e=>e.deleted?e:{id:e.id,t:Math.max(t,e.t+1),deleted:true});say('후보를 모두 삭제했습니다.');commit();
+    if(!confirm(`후보 ${live().length}명을 우선순위·메모까지 모두 삭제할까요?${teamText(' 감독·코치 모두의 화면에서 사라집니다.')} 되돌릴 수 없습니다.`))return;
+    draft.entries=draft.entries.map(e=>e.deleted?e:tombstone(e));say('후보를 모두 삭제했습니다.');commit();
   };
   $('draftEditRoles').addEventListener('change',()=>fillPrimary());
   $('draftEditorForm').addEventListener('submit',saveEntry);
   $('draftEditDelete').onclick=()=>{
     const e=byId(editingId);if(!e||!confirm(e.name+' 후보를 삭제할까요?'))return;
-    draft.entries=draft.entries.map(x=>x.id===e.id?{id:e.id,t:Math.max(Date.now(),e.t+1),deleted:true}:x);commit();$('draftEditor').close();
+    draft.entries=draft.entries.map(x=>x.id===e.id?tombstone(x):x);commit();$('draftEditor').close();
   };
   $('draftExportBtn').onclick=$('officialDraftBtn').onclick=openImport;
   $('draftImportApply').onclick=applyImport;
@@ -454,14 +481,22 @@
   document.querySelectorAll('[data-draft-close]').forEach(b=>{b.onclick=()=>b.closest('dialog').close();});
 
   window.HILFU_DRAFT={
-    setUser(next){
+    // scope: 'team'이면 감독·코치 공동 문서, 'personal'이면 내 개인 문서를 씁니다.
+    setUser(next,nextScope='personal',message=''){
+      if(next&&next===uid&&nextScope===scope){notice=message;render();return;}
       if(drag){clearTimeout(drag.timer);cancelAnimationFrame(drag.frame);drag=null;$('view-draft').classList.remove('sorting');}
       lastPickCount={us:0,them:0};
-      uid=next||null;draft=empty();cloudState='idle';
-      if(uid)try{draft=clean(JSON.parse(localStorage.getItem(storeKey(uid))));}catch{}
+      uid=next||null;scope=nextScope;notice=message;draft=empty();cloudState='idle';
+      if(uid)try{draft=clean(JSON.parse(localStorage.getItem(storeKey(uid,scope))));}catch{}
       for(const id of ['draftEditor','draftPasteDialog','draftImport'])if($(id).open)$(id).close();
-      say('');render();
+      say('');render();APP.refreshDraftTab();
     },
+    // 권한이 회수되면 이 기기에 남은 공동 드래프트 사본도 지웁니다.
+    cachedScope:id=>localStorage.getItem(storeKey(id,'team'))?'team':'personal',
+    forgetTeam(id){localStorage.removeItem(storeKey(id,'team'));},
+    // 공동 문서를 처음 만들 때 감독이 지금까지 혼자 쓰던 드래프트를 옮깁니다.
+    seed(raw){draft=merge(clean(raw),draft);persist();},
+    isTeam:()=>Boolean(uid)&&scope==='team',
     data:()=>JSON.parse(JSON.stringify(draft)),
     mergeWith:remote=>merge(clean(remote),draft),
     // 서버 내용을 합칩니다. 이 기기에만 있는 변경이 남아 있으면 true를 돌려줍니다.

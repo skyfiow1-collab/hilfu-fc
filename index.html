@@ -263,9 +263,9 @@ body:has(#view-draft.active) :is(input,textarea){user-select:text;-webkit-user-s
 <div class="rostergrid" id="rosterGrid"></div></div></section>
 <section class="view" id="view-stats"><div class="panel"><div class="panelhead"><div><h3>출전시간 집계</h3><p>1쿼터 25분 기준 · 필드 출전시간만 계산하고 GK는 별도 집계</p></div><span class="chip">총 5쿼터 / 125분</span></div><div class="tablewrap"><table><thead><tr><th>선수</th><th>참석</th><th>필드 Q</th><th>필드 출전시간</th><th>GK Q (시간 제외)</th><th>필드 비중</th></tr></thead><tbody id="statsBody"></tbody></table></div><p class="legend" style="margin-top:14px">출전시간은 필드 포지션에 배치된 쿼터 × 25분입니다. GK 출전은 기록만 별도로 표시하고 분 단위 출전시간에서는 제외합니다. 경기 중 교체·부분 출전은 아직 반영되지 않습니다.</p></div></section>
 <section class="view" id="view-draft"><div class="panel"><div class="panelhead"><div><h3>🎯 분기 드래프트</h3><p>후보를 우선순위로 정리하고, 지명될 때마다 우리·상대를 누르세요. 선수를 꾹 눌러 끌면 순위가 바뀝니다.</p></div><span class="draft-lock" id="draftSync"></span></div>
-<div id="draftSignedOut"><p class="tip">로그인하면 드래프트를 사용할 수 있습니다. 감독과 승인된 코치는 같은 드래프트를 함께 봅니다.</p><button class="btn primary" id="draftLoginBtn" type="button">로그인하기</button></div>
-<div id="draftBody" hidden>
 <p class="draft-notice" id="draftNotice" role="status"></p>
+<div id="draftSignedOut"><p class="tip">로그인하면 드래프트를 사용할 수 있습니다. 개인 보드의 드래프트는 나만 봅니다.</p><button class="btn primary" id="draftLoginBtn" type="button">로그인하기</button></div>
+<div id="draftBody" hidden>
 <input id="draftTitle" maxlength="40" placeholder="드래프트 이름 (예: 2027년 1분기)" aria-label="드래프트 이름">
 <div class="tools" style="margin-top:10px"><button class="btn primary small" id="draftAddMany" type="button">＋ 후보 추가 (명단·캡처)</button><button class="btn small" id="draftAddOne" type="button">＋ 한 명 추가</button><button class="btn small" id="draftFromOfficial" type="button">공식 명단에서 포지션 채우기</button></div>
 <div class="draft-controls">
@@ -275,7 +275,7 @@ body:has(#view-draft.active) :is(input,textarea){user-select:text;-webkit-user-s
 <p class="draft-balance" id="draftBalance"></p><p class="draft-message" id="draftMessage" role="status"></p></div>
 <div class="draft-board" id="draftBoard"><section class="us" aria-label="우리 팀 지명"><h4>우리 팀 <span id="draftBoardUsCount">0</span></h4><ol id="draftBoardUs"></ol></section><section class="them" aria-label="상대 팀 지명"><h4>상대 팀 <span id="draftBoardThemCount">0</span></h4><ol id="draftBoardThem"></ol></section><button type="button" id="draftBoardToggle" aria-expanded="true">접기</button></div>
 <ul class="draft-list" id="draftList"></ul>
-<div class="tools" style="margin-top:16px"><button class="btn primary" id="draftExportBtn" type="button">뽑은 선수를 공식 보드로 가져오기</button><button class="btn small" id="draftClearPicks" type="button">지명 초기화</button><button class="btn small danger" id="draftClearAll" type="button">후보 전체 삭제</button></div>
+<div class="tools" style="margin-top:16px"><button class="btn primary" id="draftExportBtn" type="button">뽑은 선수를 공식 보드로 가져오기</button><button class="btn" id="draftCopyTeam" type="button" hidden>공동 드래프트로 보내기</button><button class="btn small" id="draftClearPicks" type="button">지명 초기화</button><button class="btn small danger" id="draftClearAll" type="button">후보 전체 삭제</button></div>
 </div></div></section>
 <footer class="footer">HILFU FC · v8.22 · 분기 드래프트</footer>
 </div>
@@ -748,9 +748,9 @@ body:has(#view-draft.active) :is(input,textarea){user-select:text;-webkit-user-s
       if(dataMode==='team')return; // 개인 동기화가 공식 보드를 덮어쓰지 못하게 보호
       loadData(data);save(true);render();
     },
-    enterTeamData(data,editable=false){dataMode='team';teamCanEdit=Boolean(editable);loadData(data);if(state.tab==='draft'&&!draftAllowed())selectTab('roster');else render();},
+    enterTeamData(data,editable=false){dataMode='team';teamCanEdit=Boolean(editable);window.HILFU_DRAFT_CLOUD?.modeChanged();loadData(data);if(state.tab==='draft'&&!draftAllowed())selectTab('roster');else render();},
     setTeamEditable(editable){teamCanEdit=Boolean(editable);applyViewPermission();},
-    leaveTeamData(){const tab=state.tab;dataMode='personal';teamCanEdit=false;try{state=normalize(JSON.parse(localStorage.getItem(KEY))||fresh());}catch{state=fresh();}state.tab=tab;lastRenderedDataSignature=JSON.stringify(syncedData());render();},
+    leaveTeamData(){const tab=state.tab;dataMode='personal';teamCanEdit=false;try{state=normalize(JSON.parse(localStorage.getItem(KEY))||fresh());}catch{state=fresh();}state.tab=tab;lastRenderedDataSignature=JSON.stringify(syncedData());window.HILFU_DRAFT_CLOUD?.modeChanged();render();},
     refreshDraftTab(){if(state.tab==='draft'&&!draftAllowed())selectTab('roster');else updateBoardHeader();}
   };
   // 열람 전용 UI에서 이벤트를 막습니다. 실제 수정 금지는 Firestore 보안 규칙으로 강제됩니다.
@@ -794,7 +794,7 @@ body:has(#view-draft.active) :is(input,textarea){user-select:text;-webkit-user-s
   const fit = rolePenalty;
   function removeFromLineups(id){for(const q of state.lineups)for(const key of Object.keys(q))if(q[key]===id)delete q[key];for(const t of state.tactics||[]){for(const key of Object.keys(t.ownPositions||{}))if((t.ownPositions[key]||{}).playerId===id)delete t.ownPositions[key];}}
   // 공식 보드에서는 감독·승인된 코치에게만 드래프트 탭을 보여 줍니다.
-  const draftAllowed=()=>dataMode!=='team'||Boolean(window.HILFU_DRAFT?.isTeam());
+  const draftAllowed=()=>dataMode!=='team'||Boolean(window.HILFU_DRAFT?.onOfficial());
   function selectTab(tab){if(!['lineup','tactics','roster','stats','draft'].includes(tab))return;if(tab==='draft'&&!draftAllowed())tab='roster';state.tab=tab;
     document.querySelectorAll('.tab').forEach(el=>el.setAttribute('aria-selected',String(el.dataset.tab===tab)));
     document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el.id==='view-'+tab));save();render();}

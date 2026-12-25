@@ -172,10 +172,13 @@ function startPersonalSync(){
   unsub=firestoreFns.onSnapshot(docRef,processSnapshot,error=>setStatus('개인 동기화 실패: '+error.message,'warn'));
 }
 // === v8.22 분기 드래프트 ===
-// 감독과 승인된 코치는 hilfuDrafts/official을 함께 고치고, 그 밖의 계정은 자기 개인 문서의 draft 필드를 씁니다.
-// 권한은 Firestore 규칙이 검사합니다. 여기의 확인은 어느 문서를 열지 고르기 위한 것입니다.
-let draftUnsub=null,draftTimer=null,draftRunning=false,draftUid=null,draftRef=null,draftSession=0;
+// 개인 보드 → 내 개인 문서의 draft 필드(본인만). 공식 보드 → hilfuDrafts/official(감독·승인된 코치 공동).
+// 권한은 Firestore 규칙이 검사합니다. 여기의 확인은 화면에 무엇을 열지 고르기 위한 것입니다.
+let draftUser=null,draftRole=null,draftMode=null;
+let draftUnsub=null,draftTimer=null,draftRetry=null,draftRunning=false,draftPending=false,draftRef=null,draftSession=0;
+const DRAFT_RULES='공동 드래프트를 쓰려면 Firebase 콘솔에 공동 드래프트 규칙(v8.22)을 게시한 뒤 새로고침하세요. 개인 보드의 드래프트는 그대로 쓸 수 있습니다.';
 const isDenied=error=>error?.code==='permission-denied'||/insufficient permissions/i.test(error?.message||'');
+const draftDoc=(user,mode)=>mode==='team'?firestoreFns.doc(db,'hilfuDrafts','official'):firestoreFns.doc(db,'hilfuStates',user.uid);
 async function findDraftRole(user){
   const team=await firestoreFns.getDoc(firestoreFns.doc(db,'hilfuTeams','official'));
   if(team.data()?.ownerUid===user.uid)return 'owner';
@@ -186,76 +189,103 @@ async function findDraftRole(user){
   }catch(error){if(isDenied(error))return null;throw error;}
 }
 function stopDraft(){
-  draftSession++;clearTimeout(draftTimer);draftRef=null;
+  // 보드를 바꾸기 직전 수정이 남아 있으면 원래 문서로 먼저 보냅니다. 실패해도 기기 사본에 남아 다음에 합쳐집니다.
+  if(draftPending&&draftRef)pushDraft(draftRef,draftMode,window.HILFU_DRAFT.data()).catch(error=>console.warn('드래프트 저장 실패',error));
+  draftPending=false;draftSession++;clearTimeout(draftTimer);clearTimeout(draftRetry);draftRef=null;
   if(draftUnsub){draftUnsub();draftUnsub=null;}
 }
 function startDraftSync(user){
-  if(draftUid===(user?.uid||null))return;
-  stopDraft();draftUid=user?.uid||null;
+  if(draftUser?.uid===user?.uid)return;
+  stopDraft();draftUser=user;draftRole=null;draftMode=null;
   window.HILFU_DRAFT?.setUser(null);
-  if(user&&window.HILFU_DRAFT)connectDraft(user);
+  if(!user||!window.HILFU_DRAFT)return;
+  switchDraft();
+  resolveDraftRole(user);
 }
-async function connectDraft(user){
-  stopDraft();const session=draftSession,current=()=>session===draftSession;
-  const personal=firestoreFns.doc(db,'hilfuStates',user.uid),team=firestoreFns.doc(db,'hilfuDrafts','official');
+async function resolveDraftRole(user){
   try{
-    const role=await findDraftRole(user);if(!current())return;
-    if(!role){window.HILFU_DRAFT.forgetTeam(user.uid);openDraft(user,personal,'personal','');return;}
-    try{
-      const snap=await firestoreFns.getDoc(team);if(!current())return;
-      // 코치가 먼저 빈 문서를 만들면 감독의 기존 드래프트가 옮겨지지 않으므로 감독이 처음 열 때까지 기다립니다.
-      if(!snap.exists()&&role==='coach'){openDraft(user,personal,'personal','감독이 드래프트를 한 번 열면 팀 드래프트가 시작됩니다. 그 뒤 새로고침하세요. 지금 보이는 것은 내 개인 드래프트입니다.');return;}
-      let previous=null;
-      if(!snap.exists()&&role==='owner'){previous=(await firestoreFns.getDoc(personal)).data()?.draft;if(!current())return;}
-      openDraft(user,team,'team','',previous);
-    }catch(error){
-      if(!isDenied(error))throw error;
-      if(current())openDraft(user,personal,'personal',role==='owner'
-        ?'아직 코치와 함께 쓸 수 없습니다. Firebase 콘솔에 공동 드래프트 규칙(v8.22)을 게시한 뒤 새로고침하세요. 지금은 나만 보는 드래프트입니다.'
-        :'감독이 Firebase에 공동 드래프트 규칙(v8.22)을 게시하면 팀 드래프트가 여기에 열립니다. 지금 보이는 것은 내 개인 드래프트입니다.');
-    }
+    const role=await findDraftRole(user);if(draftUser!==user)return;
+    draftRole=role;
+    if(!role)window.HILFU_DRAFT.forgetTeam(user.uid);
+    if(draftMode==='team'){draftMode=null;switchDraft();}else window.HILFU_DRAFT.render();
   }catch(error){
-    if(!current())return;
-    console.warn('드래프트 연결 실패',error);
-    // 신호가 약한 운동장에서도 이 기기에 남은 사본으로 이어서 쓰고, 연결되면 합칩니다.
-    window.HILFU_DRAFT.setUser(user.uid,window.HILFU_DRAFT.cachedScope(user.uid));window.HILFU_DRAFT.setCloudState('error');
-    draftTimer=setTimeout(()=>{if(current())connectDraft(user);},5000);
+    if(draftUser!==user)return;
+    console.warn('드래프트 권한 확인 실패',error);draftRetry=setTimeout(()=>{if(draftUser===user)resolveDraftRole(user);},5000);
   }
 }
-function openDraft(user,ref,scope,notice,previous){
-  const session=draftSession;draftRef=ref;
-  window.HILFU_DRAFT.setUser(user.uid,scope,notice);
-  if(previous)window.HILFU_DRAFT.seed(previous);
-  draftUnsub=firestoreFns.onSnapshot(ref,snap=>{
+// 보고 있는 보드에 맞는 드래프트를 엽니다. 같은 보드에서 여러 번 불려도 다시 열지 않습니다.
+function switchDraft(){
+  if(!draftUser||!window.HILFU_DRAFT)return;
+  const mode=window.HILFU_APP?.isTeamMode()?'team':'personal';
+  if(mode===draftMode)return;
+  stopDraft();draftMode=mode;
+  const user=draftUser;
+  if(mode==='team'&&!draftRole){
+    // 권한 확인 전에는 이 기기에 공동 드래프트 사본이 있던 계정만 사본을 보여 줍니다(신호가 약한 운동장 대비).
+    if(window.HILFU_DRAFT.hasTeamCopy(user.uid)){window.HILFU_DRAFT.setUser(user.uid,'team');window.HILFU_DRAFT.setCloudState('error');}
+    else window.HILFU_DRAFT.setUser(null);
+    return;
+  }
+  const session=draftSession;draftRef=draftDoc(user,mode);
+  window.HILFU_DRAFT.setUser(user.uid,mode);
+  draftUnsub=firestoreFns.onSnapshot(draftRef,snap=>{
     if(session!==draftSession||snap.metadata.hasPendingWrites||snap.metadata.fromCache)return;
     if(window.HILFU_DRAFT.receive(snap.data()?.draft))scheduleDraft(300);
-  },error=>{
+  },async error=>{
     if(session!==draftSession)return;
-    if(scope==='team'&&isDenied(error)){window.HILFU_DRAFT.setUser(null);connectDraft(user);}
-    else window.HILFU_DRAFT.setCloudState('error');
+    if(mode!=='team'||!isDenied(error)){window.HILFU_DRAFT.setCloudState('error');return;}
+    // 공동 문서가 거부됨: 권한이 회수됐거나 규칙이 아직 게시되지 않은 경우입니다.
+    draftPending=false;stopDraft();const now=draftSession;
+    window.HILFU_DRAFT.setUser(null);
+    let role;
+    try{role=await findDraftRole(user);}catch{
+      // 연결 문제로 확인하지 못했을 때는 기기 사본을 지우지 않고 다시 확인합니다.
+      if(now===draftSession){draftRole=null;resolveDraftRole(user);}
+      return;
+    }
+    if(now!==draftSession)return;
+    draftRole=role;
+    if(role)window.HILFU_DRAFT.setUser(user.uid,'blocked',DRAFT_RULES);else window.HILFU_DRAFT.forgetTeam(user.uid);
   });
 }
 function scheduleDraft(wait){clearTimeout(draftTimer);draftTimer=setTimeout(flushDraft,wait);}
+// 서버의 최신 내용을 읽어 합친 뒤 저장하므로 동시에 고쳐도 서로의 변경이 남습니다.
+function pushDraft(ref,mode,local){
+  return firestoreFns.runTransaction(db,async tx=>{
+    const snap=await tx.get(ref),draft=window.HILFU_DRAFT.mergeWith(snap.data()?.draft,local);
+    writeDraft(tx,ref,mode,snap,draft);return draft;
+  });
+}
+function writeDraft(tx,ref,mode,snap,draft){
+  const data=mode==='team'?{draft,updatedAt:firestoreFns.serverTimestamp()}:{draft};
+  if(snap.exists())tx.update(ref,data);else tx.set(ref,data);
+}
 async function flushDraft(){
   if(!draftRef)return;
   if(draftRunning){scheduleDraft(500);return;}
-  draftRunning=true;const session=draftSession,ref=draftRef,team=window.HILFU_DRAFT.isTeam();
+  draftRunning=true;draftPending=false;const session=draftSession;
   try{
-    // 서버의 최신 내용을 읽어 합친 뒤 저장하므로 동시에 고쳐도 서로의 변경이 남습니다.
-    const saved=await firestoreFns.runTransaction(db,async tx=>{
-      const snap=await tx.get(ref);
-      if(session!==draftSession)throw Error('드래프트 문서가 바뀌었습니다.');
-      const draft=window.HILFU_DRAFT.mergeWith(snap.data()?.draft);
-      const data=team?{draft,updatedAt:firestoreFns.serverTimestamp()}:{draft};
-      if(snap.exists())tx.update(ref,data);else tx.set(ref,data);
-      return draft;
-    });
+    const saved=await pushDraft(draftRef,draftMode,window.HILFU_DRAFT.data());
     if(session===draftSession&&window.HILFU_DRAFT.receive(saved))scheduleDraft(300);
   }catch(error){
-    if(session===draftSession){console.warn('드래프트 저장 실패',error);window.HILFU_DRAFT.setCloudState('error');scheduleDraft(5000);}
+    if(session===draftSession){draftPending=true;console.warn('드래프트 저장 실패',error);window.HILFU_DRAFT.setCloudState('error');scheduleDraft(5000);}
   }finally{draftRunning=false;}
 }
-window.HILFU_DRAFT_CLOUD={changed(){if(!draftRef)return;window.HILFU_DRAFT.setCloudState('saving');scheduleDraft(500);}};
+window.HILFU_DRAFT_CLOUD={
+  changed(){if(!draftRef)return;draftPending=true;window.HILFU_DRAFT.setCloudState('saving');scheduleDraft(500);},
+  modeChanged:switchDraft,
+  hasRole:()=>Boolean(draftRole),
+  async copyTo(mode,build){
+    if(!draftUser||!draftRole)throw Error('감독 또는 승인된 코치 계정에서만 할 수 있습니다.');
+    const ref=draftDoc(draftUser,mode);
+    try{
+      return await firestoreFns.runTransaction(db,async tx=>{
+        const snap=await tx.get(ref),result=build(snap.data()?.draft);
+        writeDraft(tx,ref,mode,snap,result.draft);return result;
+      });
+    }catch(error){throw mode==='team'&&isDenied(error)?Error(DRAFT_RULES):error;}
+  }
+};
 function pausePersonal(){personalPaused=true;resetSession();}
 function resumePersonal(){personalPaused=false;startPersonalSync();}
 $('cloudBtn').onclick=()=>d.showModal();

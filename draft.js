@@ -1,5 +1,6 @@
-// HILFU FC v8.22 - 분기 드래프트 (감독·승인된 코치 공동 편집)
-// 권한 있는 계정은 hilfuDrafts/official 한 문서를 함께 쓰고, 그 밖의 계정은 hilfuStates/{내 UID}의 draft에 혼자 씁니다.
+// HILFU FC v8.22 - 분기 드래프트
+// 개인 보드에서는 각자 hilfuStates/{내 UID}의 draft를 혼자 쓰고,
+// 공식 보드에서는 감독과 승인된 코치가 hilfuDrafts/official 한 문서를 함께 씁니다. 둘은 버튼을 눌렀을 때만 오갑니다.
 // 보드 state에는 절대 넣지 않습니다. state는 공식 보드로 복사되어 누구나 읽을 수 있기 때문입니다.
 (() => {
   'use strict';
@@ -144,6 +145,40 @@
   }
 
   // --- 공식 명단 만들기: 이름·포지션·GK 여부만 넘기고 메모·순위·출생연도는 넘기지 않습니다. ---
+  // --- 개인 ↔ 공동 복사: 받는 쪽의 지명과 거기에만 있는 후보는 그대로 둡니다. ---
+  function copyInto(raw,source){
+    const target=clean(raw),byName=new Map(target.entries.filter(e=>!e.deleted).map(e=>[nameKey(e.name),e]));
+    const rest=target.entries.filter(e=>!e.deleted).sort((a,b)=>a.ord-b.ord),ordered=[];
+    let added=0,updated=0;
+    for(const from of source.entries.filter(e=>!e.deleted).sort((a,b)=>a.ord-b.ord)){
+      const old=byName.get(nameKey(from.name));
+      if(!old){
+        const e=cleanEntry({id:newId(),t:Date.now(),name:from.name,roles:from.roles,gk:from.gk,memo:from.memo,birth:from.birth,ord:0});
+        target.entries.push(e);ordered.push(e);added++;continue;
+      }
+      // 보내는 쪽이 비어 있는 칸으로 받는 쪽 내용을 지우지 않습니다.
+      const info={};
+      if(from.roles.length&&JSON.stringify(from.roles)!==JSON.stringify(old.roles))info.roles=[...from.roles];
+      if(from.gk&&!old.gk)info.gk=true;
+      for(const k of ['memo','birth'])if(from[k]&&from[k]!==old[k])info[k]=from[k];
+      if(Object.keys(info).length){touch(old,info);updated++;}
+      ordered.push(old);
+    }
+    ordered.push(...rest.filter(e=>!ordered.includes(e)));
+    ordered.forEach((e,i)=>{if(e.ord!==i+1)touch(e,{ord:i+1});});
+    if(source.title&&!target.title){target.title=source.title;target.titleAt=Math.max(Date.now(),target.titleAt+1);}
+    return {draft:target,added,updated};
+  }
+  async function copyDraft(){
+    const toTeam=scope==='personal',where=toTeam?'공동 드래프트':'내 개인 드래프트';
+    if(!confirm(`후보 ${live().length}명의 포지션·메모·우선순위를 ${where}에 복사할까요?\n\n${where}의 우선순위는 지금 화면 순서로 바뀝니다. ${where}의 지명과 거기에만 있는 후보는 그대로 남고, 지금 화면의 지명은 복사되지 않습니다.`+(toTeam?'\n\n감독과 승인된 코치가 메모까지 볼 수 있게 됩니다.':'')))return;
+    const button=$('draftCopyTeam');button.disabled=true;
+    try{
+      const r=await window.HILFU_DRAFT_CLOUD.copyTo(toTeam?'team':'personal',raw=>copyInto(raw,draft));
+      say(`${where}에 복사했습니다 · 추가 ${r.added}명 · 정보 갱신 ${r.updated}명`);
+    }catch(error){say('복사 실패: '+error.message);}
+    finally{button.disabled=false;}
+  }
   const isGuest=name=>/^게스트/.test(name);
   function planImport(state,picks){
     const byName=new Map(state.players.map(p=>[nameKey(p.name),p])),keys=new Set(picks.map(e=>nameKey(e.name)));
@@ -191,9 +226,10 @@
   }
   function render(){
     if(drag){drag.stale=true;return;} // 누르고 있는 동안 다른 기기 변경이 와도 목록을 다시 그리지 않습니다.
-    $('draftSignedOut').hidden=Boolean(uid);$('draftBody').hidden=!uid;
+    const blocked=scope==='blocked';
+    $('draftSignedOut').hidden=Boolean(uid);$('draftBody').hidden=!uid||blocked;$('draftNotice').textContent=notice;
     refreshOfficialButton();
-    if(!uid)return;
+    if(!uid||blocked)return;
     const all=live(),ranks=new Map(all.map((e,i)=>[e.id,i+1])),numbers=new Map();
     for(const side of ['us','them'])picked(side).forEach((e,i)=>numbers.set(e.id,i+1));
     renderBoard();
@@ -227,10 +263,12 @@
     $('draftClearAll').disabled=!all.length;
     const cloud={idle:'클라우드 확인 중…',saving:'저장 중…',saved:scope==='team'?'모두에게 저장됨':'내 계정에 저장됨',error:'이 기기에만 저장됨 · 연결되면 다시 저장합니다'}[cloudState];
     $('draftSync').textContent=(scope==='team'?'👥 감독·코치 공동 편집 · ':'🔒 나만 볼 수 있음 · ')+cloud;
-    $('draftNotice').textContent=notice;
+    $('draftCopyTeam').hidden=scope==='personal'&&!window.HILFU_DRAFT_CLOUD?.hasRole();
+    $('draftCopyTeam').textContent=scope==='team'?'내 개인 드래프트로 가져가기':'공동 드래프트로 보내기';
+    $('draftCopyTeam').disabled=!all.length;
   }
   function refreshOfficialButton(){
-    const n=picked('us').length,show=APP.isTeamEditor()&&!window.HILFU_TEAM?.isHistoryMode?.()&&Boolean(uid)&&n>0;
+    const n=picked('us').length,show=APP.isTeamEditor()&&!window.HILFU_TEAM?.isHistoryMode?.()&&scope==='team'&&n>0;
     $('officialDraftPanel').hidden=!show;
     if(show)$('officialDraftCount').textContent=`${draft.title?draft.title+' · ':''}우리 팀 지명 ${n}명`;
   }
@@ -444,6 +482,7 @@
     const folded=$('draftBoard').classList.toggle('folded');
     $('draftBoardToggle').textContent=folded?'펼치기':'접기';$('draftBoardToggle').setAttribute('aria-expanded',String(!folded));
   };
+  $('draftCopyTeam').onclick=copyDraft;
   $('draftSort').onchange=e=>{view.sort=e.target.value;render();};
   $('draftSearch').oninput=e=>{view.search=e.target.value;render();};
   $('draftTitle').onchange=e=>{draft.title=e.target.value.trim().slice(0,40);draft.titleAt=Math.max(Date.now(),draft.titleAt+1);commit();};
@@ -481,24 +520,23 @@
   document.querySelectorAll('[data-draft-close]').forEach(b=>{b.onclick=()=>b.closest('dialog').close();});
 
   window.HILFU_DRAFT={
-    // scope: 'team'이면 감독·코치 공동 문서, 'personal'이면 내 개인 문서를 씁니다.
+    // scope: team(공동 문서), personal(내 개인 문서), blocked(공동 문서 규칙이 아직 없음)
     setUser(next,nextScope='personal',message=''){
       if(next&&next===uid&&nextScope===scope){notice=message;render();return;}
       if(drag){clearTimeout(drag.timer);cancelAnimationFrame(drag.frame);drag=null;$('view-draft').classList.remove('sorting');}
       lastPickCount={us:0,them:0};
       uid=next||null;scope=nextScope;notice=message;draft=empty();cloudState='idle';
-      if(uid)try{draft=clean(JSON.parse(localStorage.getItem(storeKey(uid,scope))));}catch{}
+      if(uid&&scope!=='blocked')try{draft=clean(JSON.parse(localStorage.getItem(storeKey(uid,scope))));}catch{}
       for(const id of ['draftEditor','draftPasteDialog','draftImport'])if($(id).open)$(id).close();
       say('');render();APP.refreshDraftTab();
     },
+    hasTeamCopy:id=>Boolean(localStorage.getItem(storeKey(id,'team'))),
     // 권한이 회수되면 이 기기에 남은 공동 드래프트 사본도 지웁니다.
-    cachedScope:id=>localStorage.getItem(storeKey(id,'team'))?'team':'personal',
     forgetTeam(id){localStorage.removeItem(storeKey(id,'team'));},
-    // 공동 문서를 처음 만들 때 감독이 지금까지 혼자 쓰던 드래프트를 옮깁니다.
-    seed(raw){draft=merge(clean(raw),draft);persist();},
-    isTeam:()=>Boolean(uid)&&scope==='team',
+    // 공식 보드에서 탭을 보여 줄지: 공동 드래프트가 열렸거나, 권한은 있는데 안내가 필요할 때입니다.
+    onOfficial:()=>Boolean(uid)&&(scope==='team'||scope==='blocked'),
     data:()=>JSON.parse(JSON.stringify(draft)),
-    mergeWith:remote=>merge(clean(remote),draft),
+    mergeWith:(remote,local)=>merge(clean(remote),clean(local)),
     // 서버 내용을 합칩니다. 이 기기에만 있는 변경이 남아 있으면 true를 돌려줍니다.
     receive(remote){
       const server=clean(remote),merged=merge(server,draft);
@@ -507,7 +545,7 @@
       cloudState=dirty?'saving':'saved';render();return dirty;
     },
     setCloudState(value){cloudState=value;render();},
-    refresh:refreshOfficialButton
+    render,refresh:refreshOfficialButton
   };
   render();
 })();

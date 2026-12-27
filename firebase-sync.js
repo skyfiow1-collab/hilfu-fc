@@ -1,4 +1,4 @@
-// HILFU FC v8.22 - 감독·코치 공동 드래프트 · v8.18 분기 드래프트 개인 저장·공식 명단 반영 · v8.17 지난 경기 삭제(감독 전용) · v8.15 공개 열람, 수동 복사 시 백업 생략, 공식 일반 수정 백업 및 경기 이력 유지
+// HILFU FC v8.23 - 비밀 링크 열람 · v8.22 감독·코치 공동 드래프트 · v8.18 분기 드래프트 개인 저장·공식 명단 반영 · v8.17 지난 경기 삭제(감독 전용) · v8.15 수동 복사 시 백업 생략, 공식 일반 수정 백업 및 경기 이력 유지
 // Firebase 프로젝트의 공개 web config는 firebase-config.js에 있습니다.
 const $ = id => document.getElementById(id);
 const d = $('syncDialog');
@@ -138,10 +138,11 @@ async function configure(){
       import('https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js'),
       import('https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js')]);
     const firebaseApp=appSDK.initializeApp(config);
+    makeViewerApp=()=>appSDK.initializeApp(config,'viewer');
     authFns=authSDK;firestoreFns=dbSDK;
     auth=authSDK.getAuth(firebaseApp);db=dbSDK.getFirestore(firebaseApp);
     setVisible(configHelp,false);
-    setStatus('Firebase 준비 완료 · 공개 공식 보드를 불러오는 중…');
+    setStatus('Firebase 준비 완료 · 공식 보드를 불러오는 중…');
     let firstAuthState=true;
     authSDK.onAuthStateChanged(auth,async user=>{
       const wasTeamMode=window.HILFU_APP?.isTeamMode()===true;
@@ -151,7 +152,8 @@ async function configure(){
       handleTeamAuth(user,previousUser);
       startDraftSync(user);
       window.HILFU_APP?.refreshBoardHeader?.();
-      const shouldOpen=firstAuthState||wasTeamMode;
+      // 잠긴 화면에서 감독·코치가 로그인하면 바로 공식 보드를 엽니다.
+      const shouldOpen=firstAuthState||wasTeamMode||openingOfficial||Boolean(lockMessage);
       firstAuthState=false;
       if(shouldOpen){
         const opened=await openOfficial({auto:true});
@@ -159,7 +161,7 @@ async function configure(){
       }else if(user&&!personalPaused){
         startPersonalSync();
       }else if(!user){
-        setStatus('공식 팀 보드는 로그인 없이 열람할 수 있습니다. 개인 클라우드 저장은 로그인 후 사용할 수 있습니다.');
+        setStatus('공식 팀 보드는 팀 비밀 링크로 열람합니다. 개인 클라우드 저장은 로그인 후 사용할 수 있습니다.');
       }
     },error=>setStatus('로그인 확인 실패: '+error.message,'warn'));
   }catch(e){setStatus('Firebase SDK 불러오기 실패: '+e.message+' · 인터넷 연결을 확인하세요.','warn');}
@@ -180,7 +182,10 @@ const DRAFT_RULES='공동 드래프트를 쓰려면 Firebase 콘솔에 공동 �
 const isDenied=error=>error?.code==='permission-denied'||/insufficient permissions/i.test(error?.message||'');
 const draftDoc=(user,mode)=>mode==='team'?firestoreFns.doc(db,'hilfuDrafts','official'):firestoreFns.doc(db,'hilfuStates',user.uid);
 async function findDraftRole(user){
-  const team=await firestoreFns.getDoc(firestoreFns.doc(db,'hilfuTeams','official'));
+  let team;
+  // v8.23: 감독·코치가 아니면 로그인해도 공식 보드를 바로 읽을 수 없습니다.
+  try{team=await firestoreFns.getDoc(firestoreFns.doc(db,'hilfuTeams','official'));}
+  catch(error){if(isDenied(error))return null;throw error;}
   if(team.data()?.ownerUid===user.uid)return 'owner';
   if(!user.emailVerified)return null;
   try{
@@ -286,6 +291,47 @@ window.HILFU_DRAFT_CLOUD={
     }catch(error){throw mode==='team'&&isDenied(error)?Error(DRAFT_RULES):error;}
   }
 };
+// === v8.23 비밀 링크 열람 ===
+// 감독·코치는 Google 로그인으로, 나머지 팀원은 주소의 #k=열쇠 로 공식 보드를 봅니다.
+// 열쇠를 아는 기기는 익명 계정으로 등록되고, 서버 규칙이 그 열쇠가 지금 링크와 같은지 검사합니다.
+// 익명 계정은 Google 로그인과 섞이지 않도록 별도의 Firebase 앱('viewer')에서만 씁니다.
+const LINK_STORE='hilfu-fc-team-link-v1';
+const LINK_NEEDED='팀 비밀 링크로 들어와야 볼 수 있습니다. 감독·코치에게 이번 분기 링크를 받아 여세요.';
+const LINK_OLD='링크가 바뀌었습니다. 감독·코치에게 이번 분기 링크를 받아 다시 여세요.';
+const LINK_ANON='Firebase 콘솔의 Authentication → 로그인 방법에서 익명 로그인을 켜야 비밀 링크가 작동합니다.';
+let makeViewerApp=null,viewer=null,lockMessage='';
+const lockError=message=>Object.assign(Error(message),{locked:true});
+const keyInAddress=()=>/[#&]k=([\w-]{20,64})(?:&|$)/.exec(location.hash)?.[1]||'';
+function savedKey(){try{return localStorage.getItem(LINK_STORE)||'';}catch{return '';}}
+async function enterWithLink(){
+  // 예전 링크를 다시 눌러도 이 기기에 등록된 새 링크가 있으면 그걸로 엽니다.
+  const keys=[...new Set([keyInAddress(),savedKey()].filter(Boolean))];
+  if(!keys.length)throw lockError(LINK_NEEDED);
+  if(!viewer){const app=makeViewerApp();viewer={auth:authFns.getAuth(app),db:firestoreFns.getFirestore(app)};}
+  await viewer.auth.authStateReady();
+  if(!viewer.auth.currentUser){
+    try{await authFns.signInAnonymously(viewer.auth);}
+    catch(error){throw /operation-not-allowed|admin-restricted/.test(error.code||'')?lockError(LINK_ANON):error;}
+  }
+  const ref=firestoreFns.doc(viewer.db,'hilfuViewers',viewer.auth.currentUser.uid);
+  for(const key of keys){
+    try{await firestoreFns.setDoc(ref,{key,updatedAt:firestoreFns.serverTimestamp()});}
+    catch(error){if(isDenied(error))continue;throw error;}
+    try{localStorage.setItem(LINK_STORE,key);}catch{}
+    return viewer.db;
+  }
+  throw lockError(LINK_OLD);
+}
+// 공식 보드를 읽고, 어느 연결로 읽었는지 함께 돌려줍니다. 로그인 계정으로 안 되면 비밀 링크로 읽습니다.
+async function readOfficial(){
+  const read=from=>firestoreFns.getDocFromServer(firestoreFns.doc(from,'hilfuTeams','official'));
+  try{return {snap:await read(db),from:db};}
+  catch(error){if(!isDenied(error))throw error;}
+  const from=await enterWithLink();
+  return {snap:await read(from),from};
+}
+// 이미 열린 화면에서 링크를 누르면 주소의 # 뒤만 바뀌므로 직접 새로 엽니다.
+window.addEventListener('hashchange',()=>{if(keyInAddress()&&keyInAddress()!==savedKey())location.reload();});
 function pausePersonal(){personalPaused=true;resetSession();}
 function resumePersonal(){personalPaused=false;startPersonalSync();}
 $('cloudBtn').onclick=()=>d.showModal();
@@ -313,8 +359,9 @@ configure();
 
 // === v8 공식 팀 보드 & 이메일 기반 편집 권한 ===
 // 프로젝트 내 공식 상태는 hilfuTeams/official 한 문서에 보관합니다.
-// 읽기: 누구나 hilfuTeams/official 문서만 열람. 수정: 인증된 감독 UID 또는 승인된 코치 이메일만 허용.
+// 읽기: 비밀 링크로 들어온 사람과 감독·코치. 수정: 인증된 감독 UID 또는 승인된 코치 이메일만 허용.
 const TEAM_ID='official';
+let teamDb=null; // 공식 보드를 읽는 연결: 감독·코치는 db, 링크로 들어온 사람은 viewer.db
 let teamUser=null,teamRef=null,aclRef=null,teamActive=false,teamRole='viewer';
 let teamUnsub=null,aclUnsub=null,aclEmails=[],teamKnown=null,teamRevision=0;
 let teamLastSig=null,teamDirty=false,teamWriting=false,teamTimer=null,teamConflict=false;
@@ -344,6 +391,7 @@ function setTeamButtons(){
   $('teamPersonalBtn').hidden=!teamActive||!signed;
   $('teamPublishBtn').hidden=!signed || teamActive || Boolean(teamKnown);
   $('teamOwnerPanel').hidden=!(signed && (!teamKnown || teamRole==='owner'));
+  if(!teamActive)$('teamLinkPanel').hidden=true;
   $('teamOwnerUid').textContent=teamUser?.uid||'';
   $('teamInviteEmail').disabled=teamRole!=='owner';
   $('teamInviteBtn').disabled=teamRole!=='owner';
@@ -377,9 +425,10 @@ function handleTeamAuth(user,previousUser){
   if(teamActive && (!user || user.uid!==previousUser?.uid)){
     clearTeamWatchers();teamActive=false;window.HILFU_APP?.leaveTeamData();personalPaused=false;
   }
+  teamDb=db;linkKey=null;
   teamUser=user;teamRole='viewer';aclEmails=[];teamKnown=null;teamRevision=0;teamLastSig=null;
   if(db&&firestoreFns){teamRef=firestoreFns.doc(db,'hilfuTeams',TEAM_ID);aclRef=firestoreFns.doc(db,'hilfuTeamAccess',TEAM_ID);}
-  if(!user)setTeamStatus('공식 팀 보드는 로그인 없이 볼 수 있습니다. 수정하려면 감독·코치 로그인이 필요합니다.');
+  if(!user)setTeamStatus('공식 팀 보드는 팀 비밀 링크로 볼 수 있습니다. 수정하려면 감독·코치 로그인이 필요합니다.');
   else setTeamStatus('공식 팀 보드를 열면 감독이 공유한 최신 정보를 확인할 수 있습니다.');
   setTeamButtons();renderEditors();
 }
@@ -409,7 +458,46 @@ async function checkTeamRole(){
     }catch{teamRole='viewer';}
   }
   if(teamActive&&!historyView)window.HILFU_APP.setTeamEditable(teamRole==='owner'||teamRole==='editor');
-  setTeamButtons();
+  setTeamButtons();loadTeamLink();
+}
+// 비밀 링크 관리: 감독은 만들고 바꾸고, 코치는 복사해서 전달만 합니다. 열쇠는 서버에만 있고 코드에는 없습니다.
+let linkKey=null;
+const linkRef=()=>firestoreFns.doc(db,'hilfuShareLink',TEAM_ID);
+const linkUrl=()=>location.origin+location.pathname+'#k='+linkKey;
+const LINK_RULES='아직 비밀 링크를 쓸 수 없습니다. Firebase 콘솔에 v8.23 규칙을 게시한 뒤 새로고침하세요.';
+function renderTeamLink(message=''){
+  const owner=teamRole==='owner';
+  $('teamLinkPanel').hidden=!(teamActive&&(owner||teamRole==='editor'));
+  $('teamLinkCopy').hidden=!linkKey;
+  $('teamLinkShare').hidden=!linkKey||!navigator.share;
+  $('teamLinkNew').hidden=!owner||linkKey===null;
+  $('teamLinkNew').textContent=linkKey?'새 링크로 바꾸기':'비밀 링크 만들기';
+  $('teamLinkStatus').textContent=message||(linkKey?'이 링크로 들어온 사람만 로그인 없이 공식 보드와 지난 경기를 볼 수 있습니다.'
+    :linkKey===''?(owner?'아직 링크가 없어 감독·코치만 볼 수 있습니다. 링크를 만들어 팀원에게 보내세요.':'아직 링크가 없습니다. 감독이 만들면 여기서 복사할 수 있습니다.'):'링크 확인 중…');
+}
+async function loadTeamLink(){
+  linkKey=null;renderTeamLink();
+  if(!canEditTeam())return;
+  const user=teamUser;
+  try{
+    const snap=await firestoreFns.getDocFromServer(linkRef());if(teamUser!==user)return;
+    linkKey=snap.data()?.key||'';renderTeamLink();
+  }catch(error){if(teamUser===user)renderTeamLink(isDenied(error)?LINK_RULES:'링크 확인 실패: '+error.message);}
+}
+async function newTeamLink(){
+  if(teamRole!=='owner'||linkKey===null)return;
+  if(linkKey&&!confirm('링크를 새로 바꿀까요?\n\n지금 링크로 보던 사람은 모두 못 보게 되고, 새 링크를 다시 보내야 합니다. 감독·코치 로그인은 그대로 됩니다.'))return;
+  const button=$('teamLinkNew');button.disabled=true;
+  const key=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g,'-').replace(/\//g,'_');
+  try{
+    await firestoreFns.setDoc(linkRef(),{key,updatedAt:firestoreFns.serverTimestamp()});
+    linkKey=key;renderTeamLink('✅ 새 링크를 만들었습니다. 복사해서 이번 분기 팀원에게만 보내세요.');
+  }catch(error){renderTeamLink(isDenied(error)?LINK_RULES:'링크 만들기 실패: '+error.message);}
+  finally{button.disabled=false;}
+}
+async function copyTeamLink(){
+  try{await navigator.clipboard.writeText(linkUrl());renderTeamLink('✅ 링크를 복사했습니다. 이번 분기 팀원에게만 보내세요.');}
+  catch{prompt('아래 링크를 길게 눌러 복사하세요.',linkUrl());}
 }
 function revokeLocalEdit(){
   teamRole='viewer';teamDirty=false;clearTeamTimers();
@@ -435,6 +523,7 @@ function snapshotTeam(snap){
   window.HILFU_APP.enterTeamData(newData,teamRole==='owner'||teamRole==='editor');
   setTeamStatus(`공식 팀 보드 연결됨 · ${teamRole==='owner'?'감독':teamRole==='editor'?'편집자':'열람 전용'} · 실시간 갱신`);
 }
+let openingOfficial=false;
 async function openOfficial({auto=false}={}){
   if(!db||!firestoreFns){
     setTeamStatus('Firebase 초기화 중입니다. 잠시 뒤 다시 시도해 주세요.');
@@ -447,8 +536,11 @@ async function openOfficial({auto=false}={}){
   }
   try{
     setTeamStatus('공식 팀 데이터를 확인하는 중…');
-    teamRef=firestoreFns.doc(db,'hilfuTeams',TEAM_ID);aclRef=firestoreFns.doc(db,'hilfuTeamAccess',TEAM_ID);
-    const snap=await firestoreFns.getDoc(teamRef);
+    openingOfficial=true;
+    const user=teamUser,{snap,from}=await readOfficial();
+    if(teamUser!==user)return false; // 읽는 사이 로그인 계정이 바뀌면 새 계정 쪽에서 다시 엽니다.
+    openingOfficial=false;lockMessage='';teamDb=from;
+    teamRef=firestoreFns.doc(teamDb,'hilfuTeams',TEAM_ID);aclRef=firestoreFns.doc(db,'hilfuTeamAccess',TEAM_ID);
     if(!snap.exists()){
       teamKnown=null;
       setTeamStatus('아직 공식 팀 보드가 게시되지 않았습니다. 감독이 공식 보드를 최초 게시해야 합니다.');
@@ -462,20 +554,30 @@ async function openOfficial({auto=false}={}){
     window.HILFU_APP.enterTeamData(raw.state,false);
     setTeamButtons();
     await checkTeamRole();
-    teamUnsub=firestoreFns.onSnapshot(teamRef,snapshotTeam,err=>setTeamStatus('공식 팀 보드 실시간 수신 실패: '+err.message));
+    teamUnsub=firestoreFns.onSnapshot(teamRef,snapshotTeam,async err=>{
+      if(!isDenied(err)||canEditTeam()){setTeamStatus('공식 팀 보드 실시간 수신 실패: '+err.message);return;}
+      // 보는 중에 링크가 바뀐 경우: 화면을 닫고 새 링크가 필요하다고 알립니다.
+      await leaveOfficial();lockBoard(LINK_OLD);
+    });
     if(!auto)window.scrollTo({top:0,behavior:'smooth'});
     if(d.open)d.close();
     return true;
   }catch(error){
+    openingOfficial=false;
     clearTeamWatchers();teamActive=false;resumePersonal();
     if(window.HILFU_APP.isTeamMode())window.HILFU_APP.leaveTeamData();
-    const permissions=error.code==='permission-denied'||/permission-denied|Missing or insufficient permissions/i.test(error.message||'');
-    const detail=permissions?'Firebase 콘솔의 Firestore 규칙에서 official 문서의 로그인 없는 읽기를 허용하고 게시해야 합니다.':error.message;
+    const detail=isDenied(error)?LINK_NEEDED:error.message;
+    if(error.locked||isDenied(error)){lockBoard(detail);if(!auto)d.showModal();return false;}
     setTeamStatus('공식 보드 읽기 실패: '+detail);
     if(auto)setStatus('공식 보드 불러오기 실패: '+detail,'warn');
     else d.showModal();
     return false;
   }
+}
+function lockBoard(message){
+  lockMessage=message;setTeamStatus('🔒 '+message);
+  if(!currentUser)setStatus('🔒 '+message);
+  window.HILFU_APP.refreshBoardHeader();
 }
 async function leaveOfficial(){
   if(!teamActive)return;
@@ -486,7 +588,7 @@ async function leaveOfficial(){
 }
 async function firstPublish(){
   if(!teamUser||teamActive)return;
-  if(!confirm('현재 개인 보드의 선수·라인업·전술을 공식 팀 보드로 처음 게시할까요? 게시된 내용은 로그인 없이 누구나 열람할 수 있습니다. 먼저 JSON 백업을 권장합니다.'))return;
+  if(!confirm('현재 개인 보드의 선수·라인업·전술을 공식 팀 보드로 처음 게시할까요? 게시된 내용은 비밀 링크를 받은 팀원이 열람할 수 있습니다. 먼저 JSON 백업을 권장합니다.'))return;
   try{
     teamRef=firestoreFns.doc(db,'hilfuTeams',TEAM_ID);aclRef=firestoreFns.doc(db,'hilfuTeamAccess',TEAM_ID);
     if((await firestoreFns.getDoc(teamRef)).exists()){setTeamStatus('이미 공식 보드가 있습니다. 기존 공식 보드를 먼저 열어주세요.');return;}
@@ -618,7 +720,7 @@ async function requireOfficialEditor(raw){
 // v8.18 드래프트 결과를 공식 선수 명단에 반영합니다.
 async function readOfficialForDraft(){
   if(!db||!firestoreFns)throw Error('Firebase 연결을 기다리는 중입니다. 잠시 뒤 다시 시도하세요.');
-  const snap=await firestoreFns.getDocFromServer(firestoreFns.doc(db,'hilfuTeams',TEAM_ID));
+  const {snap}=await readOfficial();
   if(!snap.exists()||!validTeamData(snap.data()?.state))throw Error('공식 팀 보드가 없습니다.');
   return snap.data();
 }
@@ -659,7 +761,7 @@ async function copyPersonalToOfficial(){
   try{
     setTeamStatus('공식 보드 및 편집 권한을 확인하는 중…');
     const ref=firestoreFns.doc(db,'hilfuTeams',TEAM_ID);
-    const latest=await firestoreFns.getDocFromServer(ref);
+    const {snap:latest}=await readOfficial();
     if(!latest.exists()||!validTeamData(latest.data()?.state))throw Error('공식 팀 보드가 없습니다. 먼저 공식 보드를 생성하세요.');
     const raw=latest.data(),rev=Number(raw.revision)||0;
     // 공식 보드에서 개인 보드로 돌아와도 teamRole이 viewer로 변경되므로 서버 데이터로 권한을 확인합니다.
@@ -691,7 +793,7 @@ $('boardEditLogin').onclick=()=>{
 };
 
  
-// === v8.4: 과거 경기(공개) 및 자동 백업(감독·편집자 전용) ===
+// === v8.4: 과거 경기 및 자동 백업(감독·편집자 전용) ===
 const canEditTeam=()=>Boolean(teamUser)&&['owner','editor'].includes(teamRole);
 const safeTitle=(v,fallback='자체전')=>(String(v||'').trim().slice(0,80)||fallback);
 const fmtDate=v=>v&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
@@ -709,7 +811,7 @@ function makeRow(title,description){
   const el=document.createElement('div');el.className='match-history-entry';
   el.append(textNode('b',title),textNode('span',description,'detail'));return el;
 }
-const matchesRef=()=>firestoreFns.collection(db,'hilfuMatchArchive');
+const matchesRef=()=>firestoreFns.collection(teamDb||db,'hilfuMatchArchive');
 const backupsRef=()=>firestoreFns.collection(db,'hilfuTeamBackups');
 async function returnCurrentMatch(){
   if(!historyView||!teamActive)return;
@@ -730,7 +832,7 @@ async function viewArchivedMatch(docId){
   if(!teamActive){setTeamStatus('공식 팀 보드를 먼저 여세요.');return;}
   if(teamDirty||teamWriting||teamConflict){setTeamStatus('변경사항 저장 완료 또는 충돌 해결 후 과거 경기를 여세요.');return;}
   try{
-    const docRef=firestoreFns.doc(db,'hilfuMatchArchive',docId);
+    const docRef=firestoreFns.doc(teamDb,'hilfuMatchArchive',docId);
     const snap=await firestoreFns.getDocFromServer(docRef);
     if(!snap.exists()||!validTeamData(snap.data().state))throw Error('이전 경기 데이터를 찾을 수 없습니다.');
     const data=snap.data(),label=(data.date?data.date+' · ':'')+safeTitle(data.title);
@@ -882,10 +984,13 @@ $('matchCreateBtn').onclick=createNewMatch;
 
 $('teamCopyToPersonal').onclick=copyOfficialToPersonal;
 $('teamCopyToOfficial').onclick=copyPersonalToOfficial;
-window.HILFU_TEAM={loadForDraft,commitDraft,officialPlayers:async()=>(await readOfficialForDraft()).state.players,isActive:()=>teamActive,isHistoryMode:()=>Boolean(historyView),historyLabel:()=>historyView?.label||'',localChanged:triggerTeamSave,toggleMode:()=>teamActive?(historyView?returnCurrentMatch():leaveOfficial()):openOfficial()};
+window.HILFU_TEAM={lockMessage:()=>teamActive?'':lockMessage,loadForDraft,commitDraft,officialPlayers:async()=>(await readOfficialForDraft()).state.players,isActive:()=>teamActive,isHistoryMode:()=>Boolean(historyView),historyLabel:()=>historyView?.label||'',localChanged:triggerTeamSave,toggleMode:()=>teamActive?(historyView?returnCurrentMatch():leaveOfficial()):openOfficial()};
 $('teamOpenBtn').onclick=openOfficial;
 $('teamPersonalBtn').onclick=()=>{leaveOfficial();d.close();};
 $('teamPublishBtn').onclick=firstPublish;
+$('teamLinkNew').onclick=newTeamLink;
+$('teamLinkCopy').onclick=copyTeamLink;
+$('teamLinkShare').onclick=()=>navigator.share({title:'힐푸FC 팀 보드',url:linkUrl()}).catch(()=>{});
 $('teamInviteBtn').onclick=inviteEditor;
 $('teamInviteEmail').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();inviteEditor();}};
 $('teamCopyUid').onclick=()=>{if(!teamUser)return;if(!navigator.clipboard?.writeText){setTeamStatus('위에 표시된 UID를 직접 선택해 복사하세요.');return;}navigator.clipboard.writeText(teamUser.uid).then(()=>setTeamStatus('UID를 복사했습니다. Firestore 규칙의 PASTE_OWNER_UID_HERE 자리에 입력하세요.')).catch(()=>setTeamStatus('위의 UID를 직접 복사하세요.'));};

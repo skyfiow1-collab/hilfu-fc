@@ -7,14 +7,15 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // 최초 배포 전, 감독이 v8 화면에서 확인한 Firebase Auth UID로 변경하세요.
-    function isOwner() {
+    // v8.23부터 이 파일 전체를 그대로 콘솔에 붙여넣어도 됩니다. 바꿀 곳이 없습니다.
+    // 아래 자리표시자는 공식 보드를 맨 처음 만들 때만 쓰입니다. 이미 보드가 있으면 그대로 두세요.
+    function isFirstOwner() {
       return request.auth != null
         && request.auth.uid == 'PASTE_OWNER_UID_HERE';
     }
-    // v8.17: 공식 팀 보드 문서에 저장된 소유자(감독) UID와 비교합니다.
+    // 공식 팀 보드 문서에 저장된 소유자(감독) UID와 비교합니다.
     // ownerUid는 생성 후 변경이 금지되어 있으므로 감독 본인만 통과합니다.
-    function isTeamOwner() {
+    function isOwner() {
       return request.auth != null
         && exists(/databases/$(database)/documents/hilfuTeams/official)
         && get(/databases/$(database)/documents/hilfuTeams/official).data.ownerUid == request.auth.uid;
@@ -29,6 +30,19 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/hilfuTeamAccess/official)
         && request.auth.token.email in get(/databases/$(database)/documents/hilfuTeamAccess/official).data.editorEmails;
     }
+    // v8.23 비밀 링크: 링크의 열쇠를 등록한 기기이고, 그 열쇠가 지금 링크와 같을 때만 통과합니다.
+    // 감독이 링크를 바꾸면 이전 링크로 등록한 기기는 모두 막힙니다.
+    function currentKey() {
+      return get(/databases/$(database)/documents/hilfuShareLink/official).data.key;
+    }
+    function hasTeamLink() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/hilfuViewers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/hilfuViewers/$(request.auth.uid)).data.key == currentKey();
+    }
+    function canView() {
+      return hasTeamLink() || isOwner() || isInvitedEditor();
+    }
     function validTeamDoc() {
       return request.resource.data.keys().hasAll(['ownerUid', 'state', 'revision', 'version', 'updatedAt'])
         && request.resource.data.keys().hasOnly(['ownerUid', 'state', 'revision', 'version', 'updatedAt'])
@@ -38,11 +52,11 @@ service cloud.firestore {
         && request.resource.data.version is int;
     }
     match /hilfuTeams/{teamId} {
-      // 공식 팀 보드 한 문서는 로그인 없이 누구나 읽을 수 있습니다. 쓰기는 감독/승인 코치만 허용합니다.
-      allow get: if teamId == 'official';
+      // 비밀 링크로 들어온 사람과 감독·승인 코치만 읽을 수 있습니다. 쓰기는 감독/승인 코치만 허용합니다.
+      allow get: if teamId == 'official' && canView();
       allow list: if false;
       allow create: if teamId == 'official'
-        && isOwner()
+        && isFirstOwner()
         && validTeamDoc()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.revision == 1;
@@ -79,10 +93,25 @@ service cloud.firestore {
             .hasOnly(['editorEmails', 'updatedAt']);
       allow delete: if false;
     }
-    // v8.4 경기 이력: 공식 보드에서 보관된 경기 전체를 로그인 없이 열람.
+    // v8.23 비밀 링크: 감독만 만들고 바꿉니다. 코치는 팀원에게 전달할 수 있게 읽기만 합니다.
+    match /hilfuShareLink/{teamId} {
+      allow get: if teamId == 'official' && (isOwner() || isInvitedEditor());
+      allow create, update: if teamId == 'official' && isOwner()
+        && request.resource.data.keys().hasOnly(['key', 'updatedAt'])
+        && request.resource.data.key is string
+        && request.resource.data.key.size() >= 20
+        && request.resource.data.key.size() <= 64;
+    }
+    // 링크로 들어온 기기 등록부. 지금 링크의 열쇠를 아는 기기만 자기 자리에 적을 수 있고 아무도 읽을 수 없습니다.
+    match /hilfuViewers/{viewerUid} {
+      allow create, update: if request.auth != null && request.auth.uid == viewerUid
+        && request.resource.data.keys().hasOnly(['key', 'updatedAt'])
+        && request.resource.data.key == currentKey();
+    }
+    // v8.4 경기 이력: 보관된 경기도 공식 보드와 같은 사람만 볼 수 있습니다.
     // 새 기록 생성은 감독 또는 승인된 코치만 가능합니다. 수정은 금지, 삭제는 감독만(v8.17).
     match /hilfuMatchArchive/{matchId} {
-      allow get, list: if true;
+      allow get, list: if canView();
       allow create: if (isOwner() || isInvitedEditor())
         && request.resource.data.keys().hasAll(['state', 'title', 'date', 'sourceRevision', 'createdAt', 'actorUid'])
         && request.resource.data.keys().hasOnly(['state', 'title', 'date', 'sourceRevision', 'createdAt', 'actorUid'])
@@ -94,7 +123,7 @@ service cloud.firestore {
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.createdAt == request.time;
       allow update: if false;
-      allow delete: if isTeamOwner();
+      allow delete: if isOwner();
     }
 
     // v8.4 공식 수정 전 백업: 최근 10개 슬롯을 순환 저장, 복원은 승인 편집자만.
@@ -116,17 +145,8 @@ service cloud.firestore {
 
     // v8.22 공동 드래프트: 감독과 승인된 코치만 읽고 고칠 수 있습니다.
     match /hilfuDrafts/{teamId} {
-      function draftOwner() {
-        return request.auth != null
-          && get(/databases/$(database)/documents/hilfuTeams/official).data.ownerUid == request.auth.uid;
-      }
-      function draftCoach() {
-        return request.auth != null
-          && request.auth.token.email_verified == true
-          && request.auth.token.email in get(/databases/$(database)/documents/hilfuTeamAccess/official).data.editorEmails;
-      }
-      allow get: if teamId == 'official' && (draftOwner() || draftCoach());
-      allow create, update: if teamId == 'official' && (draftOwner() || draftCoach())
+      allow get: if teamId == 'official' && (isOwner() || isInvitedEditor());
+      allow create, update: if teamId == 'official' && (isOwner() || isInvitedEditor())
         && request.resource.data.keys().hasOnly(['draft', 'updatedAt'])
         && request.resource.data.draft is map;
     }

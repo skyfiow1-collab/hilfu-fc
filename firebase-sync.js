@@ -576,7 +576,8 @@ async function openOfficial({auto=false}={}){
 }
 function lockBoard(message){
   lockMessage=message;setTeamStatus('🔒 '+message);
-  if(!currentUser)setStatus('🔒 '+message);
+  // 잠금 이유는 위쪽 배너와 팀 상태에 나오므로 개인 상태에는 저장 위치만 알립니다.
+  if(!currentUser)setStatus('연습용 보드의 내용은 이 기기에만 저장됩니다.');
   window.HILFU_APP.refreshBoardHeader();
 }
 async function leaveOfficial(){
@@ -940,7 +941,7 @@ async function createNewMatch(){
   const date=fmtDate($('matchNewDate').value);
   const title=safeTitle($('matchNewTitle').value);
   if(!date){status.textContent='새 경기 날짜를 선택하세요.';return;}
-  if(!confirm('현재 공식 경기를 "'+archiveTitle+'" 이름으로 보관하고 새 경기 "'+date+' '+title+'"를 시작할까요?\n\n선수 포지션은 유지하지만 참석·라인업·전술 정보는 초기화됩니다.'))return;
+  if(!confirm('현재 공식 경기를 "'+archiveTitle+'" 이름으로 보관하고 새 경기 "'+date+' '+title+'"를 시작할까요?\n\n선수 포지션은 유지하지만 참석·라인업·전술·점수는 초기화됩니다.'))return;
   btn.disabled=true;
   try{
     status.textContent='현재 공식 데이터 확인 및 경기 보관 중…';

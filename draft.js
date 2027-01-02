@@ -536,6 +536,8 @@
     // 공식 보드에서 탭을 보여 줄지: 공동 드래프트가 열렸거나, 권한은 있는데 안내가 필요할 때입니다.
     onOfficial:()=>Boolean(uid)&&(scope==='team'||scope==='blocked'),
     data:()=>JSON.parse(JSON.stringify(draft)),
+    // 상대 참석자 배치용: 상대 지명 선수의 이름·포지션만 넘깁니다. 메모·순위·출생연도는 넘기지 않습니다.
+    opponents:()=>uid&&scope!=='blocked'?picked('them').map(e=>({name:e.name,roles:[...e.roles],gk:e.gk})):[],
     mergeWith:(remote,local)=>merge(clean(remote),clean(local)),
     // 서버 내용을 합칩니다. 이 기기에만 있는 변경이 남아 있으면 true를 돌려줍니다.
     receive(remote){
